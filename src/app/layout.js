@@ -1,0 +1,32 @@
+import "./globals.css";
+import Nav from "@/components/Nav";
+import VoiceAssistant from "@/components/VoiceAssistant";
+import ServiceWorker from "@/components/ServiceWorker";
+import MouseGlow from "@/components/MouseGlow";
+
+export const metadata = {
+  title: "Intelligent Crop Health & Robotic Scouting Platform",
+  description:
+    "Leaf disease detection, treatment guidance, outbreak prediction and a simulated greenhouse robotic scout — built for farmers, designed to work offline.",
+};
+
+export default function RootLayout({ children }) {
+  return (
+    <html lang="en">
+      <body>
+        <div className="progressbar" id="progressbar" />
+        <MouseGlow />
+        <Nav />
+        {children}
+        <footer>
+          <div className="wrap" style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+            <span>Intelligent Crop Health &amp; Robotic Scouting Platform</span>
+            <span>Disease detection runs on-device in your browser; low-confidence scans are rejected, never guessed.</span>
+          </div>
+        </footer>
+        <VoiceAssistant />
+        <ServiceWorker />
+      </body>
+    </html>
+  );
+}

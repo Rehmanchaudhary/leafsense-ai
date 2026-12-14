@@ -1,0 +1,471 @@
+"use client";
+import { useRef, useState } from "react";
+import { runInference } from "@/lib/inference";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+
+/* Real client-side image checks (size, brightness, green coverage).
+   These are photo-quality signals only — NOT a disease diagnosis. */
+function analyseImage(img) {
+  const canvas = document.createElement("canvas");
+  const S = 160;
+  canvas.width = S; canvas.height = S;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, S, S);
+  const { data } = ctx.getImageData(0, 0, S, S);
+  let green = 0, bright = 0, yellowBrown = 0;
+  const total = S * S;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    bright += (r + g + b) / 3;
+    if (g > r + 12 && g > b + 12 && g > 60) green++;
+    if (r > 110 && g > 80 && b < 90 && r >= g) yellowBrown++;
+  }
+  return {
+    greenCoverage: Math.round((green / total) * 100),
+    discolouredCoverage: Math.round((yellowBrown / total) * 100),
+    brightness: Math.round(bright / total),
+  };
+}
+
+/* Quality gate: below 15% green coverage the frame is mostly background,
+   hands, soil or another object, so running the classifier would produce
+   a confident-looking label for something that is not a leaf. Inference
+   is blocked with retake guidance instead. Photos that pass this floor
+   but are still imperfect (low coverage, harsh brightness) are analysed,
+   with the retake advice shown alongside the result — the model's own
+   low-confidence rejection is the second line of defence there. */
+const MIN_GREEN_COVERAGE = 15;
+
+const pct = (v) => `${Math.round(v * 100)}%`;
+
+function ModelMeta({ metadata }) {
+  if (!metadata) return null;
+  const accuracy =
+    metadata.testAccuracy != null
+      ? `${(metadata.testAccuracy * 100).toFixed(1)}%`
+      : null;
+  return (
+    <p style={{ fontSize: 13, marginTop: 16 }}>
+      Model {metadata.modelVersion} · trained on {metadata.dataset}
+      {accuracy && (
+        <>
+          {" "}· measured test accuracy {accuracy}
+          {metadata.testImages ? ` on ${metadata.testImages} held-out images` : ""}
+        </>
+      )}
+      . Accuracy was measured on held-out PlantVillage test images under
+      controlled conditions; field accuracy may be lower — confirm with an
+      agriculture expert before treatment.
+    </p>
+  );
+}
+
+function TopCandidates({ top5, uncertain }) {
+  return (
+    <div style={{ marginTop: 16 }}>
+      <p style={{ fontSize: 13.5 }}>
+        {uncertain
+          ? "Uncertain possibilities only — not a diagnosis:"
+          : "Top candidates:"}
+      </p>
+      {top5.map((c) => (
+        <div key={c.label}>
+          <div className="kv"><span>{c.label}</span><b>{pct(c.confidence)}</b></div>
+          <Progress
+            value={Math.max(1, Math.round(c.confidence * 100))}
+            tone={uncertain ? "warning" : "default"}
+            aria-label={`${c.label} confidence`}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* Optional backend verification of the on-device result. Non-blocking
+ * and explicit (a button, not automatic): the on-device result above
+ * always stands on its own, online or offline. When the server model
+ * answers, agreement/disagreement with the on-device top label is
+ * shown honestly; when it cannot (offline, model not deployed yet),
+ * that is stated plainly instead of implying a check happened. */
+function ServerVerify({ verify, onVerify, onDeviceTop }) {
+  return (
+    <div style={{ marginTop: 20, borderTop: "1px solid rgba(163,230,53,.12)", paddingTop: 16 }}>
+      {verify.phase === "idle" && (
+        <>
+          <Button variant="outline" size="sm" onClick={onVerify}>
+            Verify with server model
+          </Button>
+          <p style={{ fontSize: 13, marginTop: 10 }}>
+            Optional, needs a connection: sends this photo to the server,
+            which runs the same model there and reports whether it agrees
+            with the on-device result above.
+          </p>
+        </>
+      )}
+      {verify.phase === "loading" && (
+        <>
+          <Badge variant="secondary">Checking with server model…</Badge>
+          <p style={{ fontSize: 13, marginTop: 10 }}>
+            The on-device result above stands while this runs.
+          </p>
+        </>
+      )}
+      {verify.phase === "done" && verify.result && (
+        <>
+          <Badge variant={verify.result.top5[0].label === onDeviceTop.label ? "success" : "warning"}>
+            {verify.result.top5[0].label === onDeviceTop.label
+              ? "Server model agrees"
+              : "Server model differs"}
+          </Badge>
+          <p style={{ fontSize: 13.5, marginTop: 10 }}>
+            {verify.result.top5[0].label === onDeviceTop.label ? (
+              <>
+                Server model agrees: {verify.result.top5[0].label} (
+                {pct(verify.result.top5[0].confidence)}), matching the
+                on-device result ({pct(onDeviceTop.confidence)}).
+              </>
+            ) : (
+              <>
+                Server model&apos;s top match differs: {verify.result.top5[0].label} (
+                {pct(verify.result.top5[0].confidence)}) vs on-device{" "}
+                {onDeviceTop.label} ({pct(onDeviceTop.confidence)}). Small
+                preprocessing differences can shift close calls — treat the
+                photo as uncertain and consider a retake or expert check.
+              </>
+            )}{" "}
+            Server model {verify.result.modelVersion}
+            {verify.result.accepted
+              ? "."
+              : ` — below its ${pct(verify.result.threshold)} confidence threshold, so the server would not report this as a diagnosis either.`}
+          </p>
+        </>
+      )}
+      {(verify.phase === "unavailable" || verify.phase === "error") && (
+        <>
+          <Badge variant="warning">
+            {verify.phase === "unavailable" ? "Server verification unavailable" : "Server verification failed"}
+          </Badge>
+          <p style={{ fontSize: 13.5, marginTop: 10 }}>
+            {verify.message} The on-device result above stands as the
+            result for this scan.
+          </p>
+          <Button variant="outline" size="sm" style={{ marginTop: 12 }} onClick={onVerify}>
+            Try server verification again
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function ScanPage() {
+  const [preview, setPreview] = useState(null);
+  const [meta, setMeta] = useState(null);
+  const [stats, setStats] = useState(null);
+  const [over, setOver] = useState(false);
+  const [queued, setQueued] = useState(false);
+  /* phase: idle | blocked | loading | done | rejected | unavailable | error */
+  const [phase, setPhase] = useState("idle");
+  const [result, setResult] = useState(null); // { top5, metadata }
+  const [errorMsg, setErrorMsg] = useState(null);
+  /* Server verification: idle | loading | done | unavailable | error */
+  const [verify, setVerify] = useState({ phase: "idle", result: null, message: null });
+  const inputRef = useRef(null);
+  const imgRef = useRef(null);
+  const fileRef = useRef(null);
+  const scanToken = useRef(0);
+
+  const analyse = async (img, photoStats) => {
+    const token = ++scanToken.current;
+    setResult(null);
+    setErrorMsg(null);
+    setVerify({ phase: "idle", result: null, message: null });
+    if (photoStats.greenCoverage < MIN_GREEN_COVERAGE) {
+      setPhase("blocked");
+      return;
+    }
+    setPhase("loading");
+    try {
+      const { top5, metadata } = await runInference(img);
+      if (scanToken.current !== token) return; // a newer photo superseded this one
+      setResult({ top5, metadata });
+      setPhase(top5[0].confidence >= metadata.threshold ? "done" : "rejected");
+    } catch (err) {
+      if (scanToken.current !== token) return;
+      setErrorMsg(err?.message || "Analysis failed on this device.");
+      setPhase(err?.code === "MODEL_UNAVAILABLE" ? "unavailable" : "error");
+    }
+  };
+
+  /* POST the original file to /api/diagnose. Any failure (offline,
+   * 503 model_unavailable, network error) leaves the on-device
+   * result standing, labelled as unverified by the server. */
+  const verifyWithServer = async () => {
+    const file = fileRef.current;
+    if (!file) return;
+    const token = scanToken.current;
+    setVerify({ phase: "loading", result: null, message: null });
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      const res = await fetch("/api/diagnose", { method: "POST", body: form });
+      const body = await res.json().catch(() => null);
+      if (scanToken.current !== token) return; // a newer photo superseded this one
+      if (!res.ok || !body || !Array.isArray(body.top5) || body.top5.length === 0) {
+        setVerify({
+          phase: res.status === 503 ? "unavailable" : "error",
+          result: null,
+          message:
+            body?.message ||
+            "The server model could not verify this photo right now.",
+        });
+        return;
+      }
+      setVerify({ phase: "done", result: body, message: null });
+    } catch {
+      if (scanToken.current !== token) return;
+      setVerify({
+        phase: "unavailable",
+        result: null,
+        message: "No connection to the server, so this scan was not verified there.",
+      });
+    }
+  };
+
+  const handleFile = (file) => {
+    if (!file || !file.type.startsWith("image/")) return;
+    fileRef.current = file;
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      imgRef.current = img;
+      setPreview(url);
+      setMeta({ name: file.name, sizeKB: Math.round(file.size / 1024), w: img.naturalWidth, h: img.naturalHeight });
+      const photoStats = analyseImage(img);
+      setStats(photoStats);
+      setQueued(false);
+      analyse(img, photoStats);
+    };
+    img.src = url;
+  };
+
+  const queueOffline = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem("scanQueue") || "[]");
+      const accepted = phase === "done" && result;
+      list.unshift({
+        name: meta.name,
+        at: new Date().toISOString(),
+        greenCoverage: stats.greenCoverage,
+        status: "queued-offline",
+        diagnosis: accepted
+          ? { label: result.top5[0].label, confidence: result.top5[0].confidence }
+          : null,
+        outcome: phase,
+        modelVersion: result?.metadata?.modelVersion ?? null,
+      });
+      localStorage.setItem("scanQueue", JSON.stringify(list.slice(0, 50)));
+      setQueued(true);
+    } catch { /* storage unavailable */ }
+  };
+
+  const quality = stats
+    ? stats.greenCoverage >= 35 && stats.brightness > 55 && stats.brightness < 225
+      ? { label: "Good photo for analysis", cls: "lime" }
+      : { label: "Retake advised: fill the frame with one leaf, avoid harsh light", cls: "amber" }
+    : null;
+
+  const top = result?.top5?.[0];
+
+  return (
+    <main className="page">
+      <div className="wrap">
+        <span className="eyebrow">🔬 Leaf scan</span>
+        <h1>Photograph one leaf.<br />Get a field-ready answer.</h1>
+        <p className="lede" style={{ marginBottom: 36 }}>
+          Upload a clear photo of a single leaf. Photo-quality checks and the
+          disease model both run on your device — no connection needed once
+          the model is cached. If the model is not confident, it will ask for
+          a retake instead of guessing.
+        </p>
+
+        <div className="grid2">
+          <div>
+            <div
+              className={`drop ${over ? "over" : ""}`}
+              onClick={() => inputRef.current?.click()}
+              onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => { e.preventDefault(); setOver(false); handleFile(e.dataTransfer.files[0]); }}
+              role="button" tabIndex={0}
+              onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+            >
+              <div style={{ fontSize: 44, marginBottom: 12 }}>🌿</div>
+              <strong>Drop a leaf photo here, or tap to choose</strong>
+              <p style={{ color: "var(--muted)", marginTop: 8, fontSize: 14 }}>
+                One leaf, filling the frame, plain background if possible. JPG or PNG.
+              </p>
+              <input ref={inputRef} type="file" accept="image/*" hidden
+                onChange={(e) => handleFile(e.target.files[0])} />
+            </div>
+            {preview && (
+              <div style={{ marginTop: 18 }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img className="preview" src={preview} alt="Uploaded leaf preview" />
+                <div className="kv"><span>File</span><b>{meta.name}</b></div>
+                <div className="kv"><span>Resolution</span><b>{meta.w} × {meta.h} px</b></div>
+                <div className="kv"><span>Size</span><b>{meta.sizeKB} KB</b></div>
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+            <Card>
+              <CardContent>
+              {phase === "idle" && (
+                <>
+                  <Badge variant="success">On-device vision model</Badge>
+                  <h3 style={{ marginTop: 14 }}>Diagnosis runs on your device</h3>
+                  <p>
+                    Upload a leaf photo and the trained model analyses it here in
+                    your browser, showing the most likely disease with its
+                    confidence and the other top candidates. Low-confidence
+                    photos are rejected with retake guidance instead of a guess.
+                  </p>
+                </>
+              )}
+
+              {phase === "blocked" && stats && (
+                <>
+                  <Badge variant="warning">Photo rejected · retake needed</Badge>
+                  <h3 style={{ marginTop: 14 }}>Not enough leaf in the frame</h3>
+                  <p>
+                    Only {stats.greenCoverage}% of this photo looks like green
+                    leaf (minimum {MIN_GREEN_COVERAGE}%), so no diagnosis was
+                    attempted — a result would mostly describe the background.
+                    Move closer so one leaf fills the frame, use a plain
+                    background if possible, and upload again.
+                  </p>
+                </>
+              )}
+
+              {phase === "loading" && (
+                <>
+                  <Badge variant="success">Analysing on-device…</Badge>
+                  <h3 style={{ marginTop: 14 }}>Running the disease model</h3>
+                  <p>
+                    The first scan downloads the model once; after that it is
+                    cached on this device and scans work fully offline.
+                  </p>
+                </>
+              )}
+
+              {phase === "done" && top && (
+                <>
+                  <Badge variant="success">Diagnosis · on-device</Badge>
+                  <h3 style={{ marginTop: 14, fontSize: 24 }}>{top.label}</h3>
+                  <div className="kv"><span>Model confidence</span><b>{pct(top.confidence)}</b></div>
+                  <Progress value={Math.round(top.confidence * 100)} aria-label="Model confidence" />
+                  {stats && (
+                    <div className="kv" style={{ marginTop: 12 }}>
+                      <span>Severity estimate signal (yellow / brown discolouration)</span>
+                      <b>{stats.discolouredCoverage}%</b>
+                    </div>
+                  )}
+                  <p style={{ fontSize: 13 }}>
+                    The discolouration share is an image measurement used as a
+                    severity signal only — not a clinical severity grade.
+                  </p>
+                  <TopCandidates top5={result.top5} />
+                  <ModelMeta metadata={result.metadata} />
+                </>
+              )}
+
+              {phase === "rejected" && top && (
+                <>
+                  <Badge variant="warning">Not confident enough</Badge>
+                  <h3 style={{ marginTop: 14 }}>No reliable diagnosis from this photo</h3>
+                  <p>
+                    The model&apos;s best match reached {pct(top.confidence)},
+                    below the {pct(result.metadata.threshold)} confidence needed
+                    to report a diagnosis, so none is given. Retake with one
+                    leaf filling the frame in even daylight, including both
+                    healthy and affected areas, and try again.
+                  </p>
+                  <TopCandidates top5={result.top5} uncertain />
+                  <ModelMeta metadata={result.metadata} />
+                </>
+              )}
+
+              {(phase === "unavailable" || phase === "error") && (
+                <>
+                  <Badge variant="warning">
+                    {phase === "unavailable" ? "Model unavailable" : "Analysis failed"}
+                  </Badge>
+                  <h3 style={{ marginTop: 14 }}>No diagnosis generated</h3>
+                  <p>{errorMsg}</p>
+                  <p style={{ marginTop: 8 }}>
+                    Your photo-quality checks below are still valid. Nothing
+                    was guessed in place of a real result.
+                  </p>
+                  <Button
+                    size="sm"
+                    style={{ marginTop: 16 }}
+                    onClick={() => imgRef.current && stats && analyse(imgRef.current, stats)}
+                  >
+                    Try analysis again
+                  </Button>
+                </>
+              )}
+
+              {(phase === "done" || phase === "rejected") && top && (
+                <ServerVerify verify={verify} onVerify={verifyWithServer} onDeviceTop={top} />
+              )}
+              </CardContent>
+            </Card>
+
+            {stats && (
+              <Card>
+              <CardContent>
+                <Badge variant={quality.cls === "lime" ? "success" : "warning"}>{quality.label}</Badge>
+                <h3 style={{ marginTop: 14 }}>On-device photo checks</h3>
+                <p style={{ fontSize: 13.5 }}>Real measurements from your photo — quality signals only, not a diagnosis.</p>
+                <div style={{ marginTop: 16 }}>
+                  <div className="kv"><span>Green leaf coverage</span><b>{stats.greenCoverage}%</b></div>
+                  <Progress value={stats.greenCoverage} aria-label="Green leaf coverage" />
+                  <div className="kv" style={{ marginTop: 12 }}><span>Yellow / brown discolouration</span><b>{stats.discolouredCoverage}%</b></div>
+                  <Progress value={stats.discolouredCoverage} tone="warning" aria-label="Yellow brown discolouration" />
+                  <div className="kv" style={{ marginTop: 12 }}><span>Average brightness</span><b>{stats.brightness} / 255</b></div>
+                </div>
+                <Button style={{ marginTop: 20 }} onClick={queueOffline} disabled={queued}>
+                  {queued ? "✓ Queued on this device" : "📴 Queue scan for offline sync"}
+                </Button>
+                <p style={{ fontSize: 13, marginTop: 10 }}>
+                  Queued scans appear in the dashboard and will sync to your account history once
+                  sign-in and cloud storage are connected.
+                </p>
+              </CardContent>
+              </Card>
+            )}
+
+            <Card>
+              <CardContent>
+              <h3>How to get a reliable scan</h3>
+              <ul style={{ paddingLeft: 18, display: "grid", gap: 6 }}>
+                <li>One leaf, close up, filling most of the frame.</li>
+                <li>Daylight without harsh shadows; avoid flash glare.</li>
+                <li>Include both healthy and affected parts of the leaf.</li>
+                <li>If confidence is low, the system will ask for a retake — that is by design.</li>
+              </ul>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
