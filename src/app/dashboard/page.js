@@ -1,17 +1,73 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import AutomationCentre from "@/components/AutomationCentre";
+import AccountPanel from "@/components/AccountPanel";
+import { useAuth } from "@/components/AuthProvider";
+import { useScanHistory } from "@/lib/useScanHistory";
+
+/* Farmer dashboard.
+ *
+ * Real data only:
+ *  - Scan history merges this device's offline queue (localStorage
+ *    "scanQueue", written by /scan) with the signed-in farmer's
+ *    PostgreSQL history (Supabase) when connected — deduped by
+ *    clientId, unsynced device scans still shown as queued.
+ *  - Demo mode (Supabase not connected) or signed out: exactly the
+ *    old device-only behaviour, labelled as such. No fake account,
+ *    session or cloud data is ever shown.
+ *  - Weather is live from Open-Meteo and the outbreak-risk score is
+ *    computed by the transparent formula in lib/risk.js — both render
+ *    inside AutomationCentre with source, age and breakdown shown.
+ *  - Detections-per-day bars count the merged real scan history. */
+
+function prettyLabel(label) {
+  if (!label) return "No accepted diagnosis";
+  const [crop, disease] = label.split("___");
+  const clean = (s) => (s || "").replace(/_/g, " ").replace(/,/g, "").trim();
+  return disease ? `${clean(crop)} — ${clean(disease)}` : clean(label);
+}
 
 export default function DashboardPage() {
-  const [queue, setQueue] = useState([]);
+  const { configured, user } = useAuth();
+  const { scans: queue, cloudState, cloudError, source } = useScanHistory();
+  const historyLabel =
+    source === "cloud-and-device"
+      ? "your account history + this device"
+      : source === "device-cloud-failed"
+        ? "this device (cloud history could not load)"
+        : "this device";
 
-  useEffect(() => {
-    try { setQueue(JSON.parse(localStorage.getItem("scanQueue") || "[]")); } catch { setQueue([]); }
-  }, []);
+  const latest = queue[0] || null;
+  const diseasedCount = queue.filter(
+    (q) => q.diagnosis?.label && !/healthy/i.test(q.diagnosis.label)
+  ).length;
+
+  /* Real detections per day for the last 7 days (this device only). */
+  const last7 = useMemo(() => {
+    const days = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      days.push({
+        label: d.toLocaleDateString(undefined, { weekday: "narrow" }),
+        date: d.toDateString(),
+        count: 0,
+      });
+    }
+    for (const q of queue) {
+      const at = q.at ? new Date(q.at) : null;
+      if (!at || Number.isNaN(at.getTime())) continue;
+      const slot = days.find((d) => d.date === at.toDateString());
+      if (slot) slot.count++;
+    }
+    return days;
+  }, [queue]);
+  const maxDay = Math.max(1, ...last7.map((d) => d.count));
+  const weekTotal = last7.reduce((s, d) => s + d.count, 0);
 
   return (
     <main className="page">
@@ -19,17 +75,31 @@ export default function DashboardPage() {
         <span className="eyebrow">📊 Farmer dashboard</span>
         <h1>Your fields, at a glance.</h1>
         <p className="lede" style={{ marginBottom: 36 }}>
-          Scan history, outbreak risk and weather in one place. Account sign-in and cloud history
-          connect in the next phase; scans queued on this device already appear below.
+          Live field weather, a transparent outbreak-risk score and alert
+          automation — computed from real forecast data and your real scan
+          history ({historyLabel}).
+          {!configured
+            ? " Demo mode — connect Supabase to enable accounts and cloud history."
+            : user
+              ? " Signed in: queued scans sync to your PostgreSQL account history."
+              : " Sign in to sync queued scans to your account history."}
         </p>
 
         <div className="grid3">
           <Card>
             <CardContent>
-              <Badge variant="success">Live on this device</Badge>
-              <h3 style={{ marginTop: 14 }}>Queued scans</h3>
+              <Badge variant="success">
+                {source === "cloud-and-device" ? "Account + device history" : "Live on this device"}
+              </Badge>
+              <h3 style={{ marginTop: 14 }}>{user ? "Scans in your history" : "Queued scans"}</h3>
               <div style={{ fontSize: 44, fontWeight: 850, color: "var(--lime)" }}>{queue.length}</div>
-              <p>waiting to sync to your account history</p>
+              <p>
+                {user
+                  ? "from your PostgreSQL account history and this device, deduped"
+                  : configured
+                    ? "on this device — sign in to sync them to your account history"
+                    : "on this device (demo mode — cloud history not connected yet)"}
+              </p>
               <Button asChild size="sm" style={{ marginTop: 16 }}>
                 <Link href="/scan">New scan</Link>
               </Button>
@@ -37,39 +107,93 @@ export default function DashboardPage() {
           </Card>
           <Card>
             <CardContent>
-              <Badge variant="warning">Placeholder · model pending</Badge>
-              <h3 style={{ marginTop: 14 }}>Outbreak risk</h3>
-              <div style={{ fontSize: 44, fontWeight: 850, color: "var(--amber)" }}>—</div>
-              <p>
-                Risk scoring activates when weather data and detection history are connected.
-                No score is shown until it is computed from real inputs.
-              </p>
+              <Badge variant={latest?.diagnosis ? "success" : "outline"}>
+                {latest?.diagnosis ? "Latest diagnosis" : "No diagnosis yet"}
+              </Badge>
+              <h3 style={{ marginTop: 14 }}>Most recent scan</h3>
+              {latest ? (
+                <>
+                  <div style={{ fontSize: 22, fontWeight: 800, lineHeight: 1.3 }}>
+                    {prettyLabel(latest.diagnosis?.label)}
+                  </div>
+                  <p style={{ marginTop: 8 }}>
+                    {latest.name} · {new Date(latest.at).toLocaleString()}
+                    {latest.diagnosis
+                      ? ` · ${Math.round(latest.diagnosis.confidence * 100)}% model confidence`
+                      : " · needs retake or expert review — never guessed"}
+                  </p>
+                </>
+              ) : (
+                <p>
+                  No scans in your history yet. <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link> and
+                  save it — the diagnosis, risk inputs and alert reports all
+                  build from your real scans.
+                </p>
+              )}
+              <Button asChild size="sm" variant="outline" style={{ marginTop: 16 }}>
+                <Link href="/reports">View reports</Link>
+              </Button>
             </CardContent>
           </Card>
           <Card>
             <CardContent>
-              <Badge variant="warning">Placeholder · API pending</Badge>
-              <h3 style={{ marginTop: 14 }}>Field weather</h3>
-              <div style={{ fontSize: 44, fontWeight: 850, color: "var(--amber)" }}>— °C</div>
+              <Badge variant={diseasedCount > 0 ? "warning" : "success"}>
+                {diseasedCount > 0 ? "Disease detected on this device" : "No disease detected yet"}
+              </Badge>
+              <h3 style={{ marginTop: 14 }}>Diseased detections</h3>
+              <div style={{ fontSize: 44, fontWeight: 850, color: diseasedCount > 0 ? "var(--amber)" : "var(--lime)" }}>
+                {diseasedCount}
+              </div>
               <p>
-                Temperature, humidity and rainfall will stream from a weather API and feed the
-                outbreak model. Humidity is the key driver of fungal spread.
+                of {queue.length} scan{queue.length === 1 ? "" : "s"} in {historyLabel}.
+                These detections feed the outbreak-risk score below.
               </p>
             </CardContent>
           </Card>
         </div>
+
+        <AccountPanel />
+
+        {cloudState === "failed" && (
+          <Card style={{ marginTop: 18 }}>
+            <CardContent>
+              <Badge variant="warning">Cloud history unavailable</Badge>
+              <p style={{ marginTop: 10 }}>
+                Your account history could not be loaded ({cloudError}). Showing
+                this device&apos;s scans only — nothing was deleted, and queued
+                scans will sync when the connection works.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        <AutomationCentre queue={queue} />
 
         <div className="grid2" style={{ marginTop: 18 }}>
           <Card>
             <CardContent>
               <h3>Scan history</h3>
               {queue.length === 0 ? (
-                <p>No scans queued yet. <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link> and queue it to see it here.</p>
+                <p>No scans yet. <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link> and save it to see it here.</p>
               ) : (
                 queue.map((q, i) => (
                   <div className="kv" key={i}>
-                    <span>{q.name}<br /><small>{new Date(q.at).toLocaleString()}</small></span>
-                    <b>{q.greenCoverage}% green · {q.status}</b>
+                    <span>
+                      {q.name}
+                      <br />
+                      <small>
+                        {new Date(q.at).toLocaleString()}
+                        {q.diagnosis?.label ? ` · ${prettyLabel(q.diagnosis.label)}` : " · no accepted diagnosis"}
+                      </small>
+                    </span>
+                    <b>
+                      {q.greenCoverage != null ? `${q.greenCoverage}% green · ` : ""}
+                      {q.syncStatus === "synced"
+                        ? "synced to account"
+                        : q.syncStatus === "failed"
+                          ? "sync failed — queued on device"
+                          : q.status || "queued on device"}
+                    </b>
                   </div>
                 ))
               )}
@@ -77,11 +201,31 @@ export default function DashboardPage() {
           </Card>
           <Card>
             <CardContent>
-              <Badge variant="outline">Illustrative layout</Badge>
-              <h3 style={{ marginTop: 12 }}>Detections per week</h3>
-              <p style={{ fontSize: 13.5 }}>Chart shape only — real counts replace this when history syncs.</p>
-              <div className="bars" aria-hidden="true">
-                {[34, 52, 44, 70, 58, 86, 64].map((h, i) => <i key={i} style={{ height: `${h}%`, opacity: 0.45 + i * 0.08 }} />)}
+              <Badge variant="success">Real counts · {historyLabel}</Badge>
+              <h3 style={{ marginTop: 12 }}>Scans per day (last 7 days)</h3>
+              <p style={{ fontSize: 13.5 }}>
+                {weekTotal === 0
+                  ? "No scans in the last 7 days yet — the bars fill from your real scan history."
+                  : `${weekTotal} scan${weekTotal === 1 ? "" : "s"} in the last 7 days.`}
+              </p>
+              <div className="bars" role="img" aria-label={`Scans per day, last 7 days: ${last7.map((d) => d.count).join(", ")}`}>
+                {last7.map((d, i) => (
+                  <i
+                    key={i}
+                    title={`${d.count} scan(s)`}
+                    style={{
+                      height: `${d.count === 0 ? 4 : Math.max(14, (d.count / maxDay) * 100)}%`,
+                      opacity: d.count === 0 ? 0.25 : 0.55 + (d.count / maxDay) * 0.45,
+                    }}
+                  />
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+                {last7.map((d, i) => (
+                  <span key={i} style={{ flex: 1, textAlign: "center", fontSize: 12, color: "var(--muted)" }}>
+                    {d.label}<br />{d.count}
+                  </span>
+                ))}
               </div>
             </CardContent>
           </Card>
@@ -89,28 +233,19 @@ export default function DashboardPage() {
 
         <Card style={{ marginTop: 18 }}>
           <CardContent>
-            <Tabs defaultValue="alerts">
-              <TabsList>
-                <TabsTrigger value="alerts">Alert channels</TabsTrigger>
-                <TabsTrigger value="coming">Coming with account connection</TabsTrigger>
-              </TabsList>
-              <TabsContent value="alerts">
-                <p style={{ marginBottom: 8 }}>How outbreak warnings and crop health reports will reach the farmer.</p>
-                <div className="kv"><span>✉️ AI email reports</span><b>Planned · email automation</b></div>
-                <div className="kv"><span>💬 WhatsApp alerts</span><b>Planned · WhatsApp Business API</b></div>
-                <div className="kv"><span>⚙️ Automation workflows</span><b>Planned · n8n webhook</b></div>
-                <div className="kv"><span>🎙️ Voice summary</span><b>Available now · bottom-right button</b></div>
-              </TabsContent>
-              <TabsContent value="coming">
-                <ul style={{ paddingLeft: 18, display: "grid", gap: 6 }}>
-                  <li>Sign-in with per-farmer fields, crops and land size.</li>
-                  <li>Cloud scan history with photos, diagnosis and treatment record.</li>
-                  <li>Regional outbreak map built from anonymised detections.</li>
-                  <li>Expert verification queue for low-confidence cases.</li>
-                  <li>Outbreak alerts by WhatsApp and automation workflows.</li>
-                </ul>
-              </TabsContent>
-            </Tabs>
+            <Badge variant="outline">Roadmap</Badge>
+            <h3 style={{ marginTop: 12 }}>Built vs next</h3>
+            <ul style={{ paddingLeft: 18, display: "grid", gap: 6 }}>
+              <li>
+                {configured
+                  ? "Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: connected on this deployment."
+                  : "Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: code complete, activates when Supabase keys are connected (demo mode until then)."}
+              </li>
+              <li>Cloud photo storage for scan images (diagnosis records sync today; photos stay on device).</li>
+              <li>Regional outbreak map built from anonymised detections.</li>
+              <li>Expert verification queue for low-confidence cases.</li>
+              <li>Hands-free WhatsApp alerts via the WhatsApp Business API (today: share link above).</li>
+            </ul>
           </CardContent>
         </Card>
       </div>

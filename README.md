@@ -3,17 +3,21 @@
 🌐 **Live demo: https://crop-health-preview-rehmanchaudhary.vercel.app/**
 
 A full-stack web platform that helps farmers detect crop disease from a leaf
-photo, understand severity, receive treatment guidance scaled to their land,
+photo, understand severity, receive verified treatment guidance,
 and see infection mapped by a simulated greenhouse drone + rover scout pair.
 Designed to
 keep working offline in the field, with Urdu/English voice assistance and
 email, WhatsApp and workflow-automation alert channels.
 
-> **Current status (Phase 2):** the complete product experience is built —
+> **Current status (Phase 3):** the complete product experience is built —
 > animated landing page, 3D drone + rover scout simulation, scan reports,
-> leaf-scan flow with
-> on-device photo-quality checks and real in-browser disease inference,
-> farmer dashboard shell, voice assistant and offline app shell. The scan
+> leaf-scan flow with on-device photo-quality checks and real in-browser
+> disease inference, an English/Roman Urdu chatbot + voice assistant
+> grounded in a verified 38-class treatment knowledge base, live
+> Open-Meteo weather with a transparent outbreak-risk score, and an
+> automation centre (n8n webhook dispatch, email reports, WhatsApp share).
+> The chatbot and weather work with no API keys; email sending and
+> hands-free WhatsApp need the owner's provider accounts (see below). The scan
 > page runs the trained model locally (see "On-device model" below), gates
 > photos with too little leaf in frame, and rejects low-confidence results
 > instead of guessing. If the model files are not present, it says so
@@ -144,15 +148,17 @@ static top-down view.
 
 `/reports` turns leaf scans into a report register: summary stat cards,
 per-scan report cards (diagnosis, confidence progress, severity signal,
-treatment placeholder), a detections-by-diagnosis outbreak chart, a compact
+verified treatment guidance), a detections-by-diagnosis outbreak chart, a compact
 table, and print-friendly styling (`@media print` hides app chrome).
 Real reports come from this device's queued scans (`localStorage`
 `scanQueue`, written by `/scan`); scans without an accepted diagnosis are
 marked "needs review" and never given invented values. When no real scans
 exist yet, clearly-labelled sample reports demonstrate the layout — sample
-data is badged everywhere and never presented as farmer data. Treatment
-guidance and dosage are placeholders until the treatment knowledge base is
-connected; dosage is never guessed.
+data is badged everywhere and never presented as farmer data. Treatment guidance comes from the verified knowledge base in
+`src/lib/kb.js` (symptoms, prevention, cultural controls, cited sources
+for all 38 classes). Chemical dosage is deliberately not included and
+never guessed — the app directs farmers to the registered product label
+and a local agriculture expert.
 
 ## Stack
 
@@ -161,16 +167,32 @@ connected; dosage is never guessed.
   (the same WASM backend also powers the server route below)
 - sharp — server-side image decode/resize for the backend route
 - shadcn/ui-style components (`src/components/ui/`: Button, Card, Badge,
-  Progress, Tabs) styled with the app's CSS variables in `globals.css`
+  Progress, Tabs, Dialog, Accordion, Avatar, Separator, Skeleton, Tooltip,
+  Input, Textarea, Select, Switch, Alert) styled with the app's CSS variables in `globals.css`
   instead of Tailwind + preflight, so the animated design, GSAP/Lenis
   scroll effects and mouse-glow are untouched
 - Three.js — 3D greenhouse with drone + rover scout simulation
 - GSAP ScrollTrigger + Lenis — scroll-driven animation and smooth scrolling
 - Web Speech API — Urdu/English voice assistant with typed fallback
+- Chatbot (`/api/chat`) — knowledge-base retrieval answers with no API key;
+  optional Groq (`GROQ_API_KEY`) only rephrases KB content, never diagnoses
+- Open-Meteo — live weather (no key) feeding a transparent outbreak-risk
+  score (`src/lib/risk.js`, formula shown in the dashboard)
+- Automation — SSRF-guarded n8n webhook dispatch
+  (`/api/automation/webhook`), email reports via Resend when
+  `RESEND_API_KEY` + `EMAIL_FROM` are configured (otherwise download/mailto,
+  honestly labelled), WhatsApp `wa.me` share link
 - Service worker — offline app shell plus precached model and runtime
-- Planned: Supabase (auth, Postgres, storage), treatment knowledge base
-  with LLM explanation, Open-Meteo weather, n8n automation, WhatsApp and
-  email alerts
+- Supabase Auth + PostgreSQL (`@supabase/supabase-js`,
+  `supabase/schema.sql`): email/password sign-in/sign-up, profiles /
+  fields / scans / scan_treatments / alerts with Row Level Security,
+  and offline scan-queue sync to per-user cloud history.
+  **Code complete, keys pending:** without
+  `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` the site
+  runs in honest demo mode (on-device queue only, no fake login);
+  adding the keys in Vercel and redeploying activates accounts
+- Planned: Supabase Storage for scan photos, regional outbreak map,
+  expert verification, hands-free WhatsApp Business API alerts
 
 ## Pages
 
@@ -178,7 +200,17 @@ connected; dosage is never guessed.
 - `/scan` — leaf photo upload, on-device quality checks and disease inference
 - `/scout` — drone + rover scout simulation: 3 camera views, telemetry, live infection map
 - `/reports` — scan report register: diagnosis/confidence/severity cards, outbreak chart, print view
-- `/dashboard` — farmer dashboard: queued scans, outbreak risk and weather panels
+- `/dashboard` — farmer dashboard: scan history (account + device when
+  signed in), live weather, outbreak risk score and automation centre
+  (webhook / email / WhatsApp)
+- `/auth` — sign in / sign up (Supabase Auth; honest demo-mode notice
+  until Supabase keys are connected)
 
-Environment variables for the planned integrations are listed in
-`.env.example`. No keys are required to run this build.
+Environment variables for the optional integrations are listed in
+`.env.example`. No keys are required to run this build;
+`NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` enable
+accounts and PostgreSQL cloud history (run `supabase/schema.sql` in the
+Supabase SQL editor first; `SUPABASE_SERVICE_ROLE_KEY` is a server-only
+secret the app does not need for sign-in/sync), `GROQ_API_KEY`
+(chat rephrasing), `RESEND_API_KEY` + `EMAIL_FROM` (email sending) and a
+public n8n webhook URL (pasted in the dashboard) enable the rest.

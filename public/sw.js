@@ -10,8 +10,8 @@
  * Model precaching is best-effort: if the model files are not deployed
  * yet, install still succeeds and the scan page shows its honest
  * "model unavailable" state. */
-const CACHE = "crop-scout-shell-v3";
-const SHELL = ["/", "/scan", "/scout", "/reports", "/dashboard"];
+const CACHE = "crop-scout-shell-v4";
+const SHELL = ["/", "/scan", "/scout", "/reports", "/dashboard", "/auth"];
 const MODEL_ASSETS = [
   "/models/plant-disease.onnx",
   "/models/labels.json",

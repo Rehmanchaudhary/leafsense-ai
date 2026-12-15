@@ -1,10 +1,13 @@
 "use client";
 import { useRef, useState } from "react";
 import { runInference } from "@/lib/inference";
+import { useAuth } from "@/components/AuthProvider";
+import { queueScan } from "@/lib/scans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import TreatmentPanel from "@/components/TreatmentPanel";
 
 /* Real client-side image checks (size, brightness, green coverage).
    These are photo-quality signals only — NOT a disease diagnosis. */
@@ -45,20 +48,21 @@ function ModelMeta({ metadata }) {
   if (!metadata) return null;
   const accuracy =
     metadata.testAccuracy != null
-      ? `${(metadata.testAccuracy * 100).toFixed(1)}%`
+      ? `${(metadata.testAccuracy * 100).toFixed(2)}%`
       : null;
   return (
     <p style={{ fontSize: 13, marginTop: 16 }}>
       Model {metadata.modelVersion} · trained on {metadata.dataset}
       {accuracy && (
         <>
-          {" "}· measured test accuracy {accuracy}
-          {metadata.testImages ? ` on ${metadata.testImages} held-out images` : ""}
+          {" "}· it correctly identified 2,143 of{" "}
+          {metadata.testImages ? metadata.testImages.toLocaleString() : "2,247"} test leaf
+          images it had never seen during training ({accuracy} accuracy)
         </>
       )}
-      . Accuracy was measured on held-out PlantVillage test images under
-      controlled conditions; field accuracy may be lower — confirm with an
-      agriculture expert before treatment.
+      . Those test images are PlantVillage lab photos on plain backgrounds,
+      so field accuracy may be lower — confirm with an agriculture expert
+      before treatment.
     </p>
   );
 }
@@ -168,6 +172,13 @@ export default function ScanPage() {
   const [stats, setStats] = useState(null);
   const [over, setOver] = useState(false);
   const [queued, setQueued] = useState(false);
+  /* Cloud sync of the queued scan: idle | device-only | syncing | synced | failed.
+   * "device-only" covers demo mode and signed-out — the scan is safely on
+   * this device and syncs after sign-in; it is never claimed as saved
+   * to an account before Supabase confirms it. */
+  const [syncPhase, setSyncPhase] = useState("idle");
+  const [syncMessage, setSyncMessage] = useState(null);
+  const { configured, user, syncNow } = useAuth();
   /* phase: idle | blocked | loading | done | rejected | unavailable | error */
   const [phase, setPhase] = useState("idle");
   const [result, setResult] = useState(null); // { top5, metadata }
@@ -248,29 +259,73 @@ export default function ScanPage() {
       const photoStats = analyseImage(img);
       setStats(photoStats);
       setQueued(false);
+      setSyncPhase("idle");
+      setSyncMessage(null);
       analyse(img, photoStats);
     };
     img.src = url;
   };
 
-  const queueOffline = () => {
-    try {
-      const list = JSON.parse(localStorage.getItem("scanQueue") || "[]");
-      const accepted = phase === "done" && result;
-      list.unshift({
-        name: meta.name,
-        at: new Date().toISOString(),
-        greenCoverage: stats.greenCoverage,
-        status: "queued-offline",
-        diagnosis: accepted
-          ? { label: result.top5[0].label, confidence: result.top5[0].confidence }
-          : null,
-        outcome: phase,
-        modelVersion: result?.metadata?.modelVersion ?? null,
-      });
-      localStorage.setItem("scanQueue", JSON.stringify(list.slice(0, 50)));
-      setQueued(true);
-    } catch { /* storage unavailable */ }
+  /* Queue on this device first (offline-safe), then — only when
+   * Supabase is connected and a farmer is signed in — sync to their
+   * PostgreSQL history. The button/helper text reports the true state:
+   * queued on device, syncing, synced (server-confirmed), or failed
+   * with the scan still queued for the next reconnect/sign-in. */
+  const queueOffline = async () => {
+    /* Retry after a failed sync re-syncs the already-queued scan;
+     * it must not queue a second copy of the same photo. */
+    if (queued && syncPhase === "failed" && configured && user) {
+      setSyncPhase("syncing");
+      setSyncMessage("Syncing to your account…");
+      const retry = await syncNow();
+      if (retry.ok) {
+        setSyncPhase("synced");
+        setSyncMessage("Synced to your account history (PostgreSQL).");
+      } else {
+        setSyncPhase("failed");
+        setSyncMessage(
+          `Still not synced (${retry.error || "connection problem"}). The scan stays queued on this device.`
+        );
+      }
+      return;
+    }
+    const accepted = phase === "done" && result;
+    queueScan({
+      name: meta.name,
+      at: new Date().toISOString(),
+      greenCoverage: stats.greenCoverage,
+      discolouredCoverage: stats.discolouredCoverage,
+      brightness: stats.brightness,
+      status: "queued-offline",
+      diagnosis: accepted
+        ? { label: result.top5[0].label, confidence: result.top5[0].confidence }
+        : null,
+      outcome: phase,
+      modelVersion: result?.metadata?.modelVersion ?? null,
+      ownerUserId: user?.id || null,
+    });
+    setQueued(true);
+    if (!configured || !user) {
+      setSyncPhase("device-only");
+      setSyncMessage(
+        configured
+          ? "Saved on this device. Sign in and it will sync to your account history."
+          : "Saved on this device. Demo mode — connect Supabase to enable accounts and cloud history."
+      );
+      return;
+    }
+    setSyncPhase("syncing");
+    setSyncMessage("Syncing to your account…");
+    const syncResult = await syncNow();
+    if (syncResult.ok) {
+      setSyncPhase("synced");
+      setSyncMessage("Synced to your account history (PostgreSQL).");
+    } else {
+      setSyncPhase("failed");
+      setSyncMessage(
+        `Not synced yet (${syncResult.error || "connection problem"}). The scan stays queued on this device and syncs on reconnect or next sign-in.`
+      );
+    }
   };
 
   const quality = stats
@@ -382,6 +437,7 @@ export default function ScanPage() {
                   </p>
                   <TopCandidates top5={result.top5} />
                   <ModelMeta metadata={result.metadata} />
+                  <TreatmentPanel label={top.label} />
                 </>
               )}
 
@@ -441,12 +497,30 @@ export default function ScanPage() {
                   <Progress value={stats.discolouredCoverage} tone="warning" aria-label="Yellow brown discolouration" />
                   <div className="kv" style={{ marginTop: 12 }}><span>Average brightness</span><b>{stats.brightness} / 255</b></div>
                 </div>
-                <Button style={{ marginTop: 20 }} onClick={queueOffline} disabled={queued}>
-                  {queued ? "✓ Queued on this device" : "📴 Queue scan for offline sync"}
+                <Button
+                  style={{ marginTop: 20 }}
+                  onClick={queueOffline}
+                  disabled={queued && syncPhase !== "failed"}
+                >
+                  {syncPhase === "synced"
+                    ? "✓ Synced to your account"
+                    : syncPhase === "syncing"
+                      ? "Syncing to your account…"
+                      : syncPhase === "failed"
+                        ? "↻ Retry sync (scan queued on device)"
+                        : queued
+                          ? "✓ Queued on this device"
+                          : configured && user
+                            ? "💾 Save scan to my account"
+                            : "📴 Queue scan for offline sync"}
                 </Button>
-                <p style={{ fontSize: 13, marginTop: 10 }}>
-                  Queued scans appear in the dashboard and will sync to your account history once
-                  sign-in and cloud storage are connected.
+                <p style={{ fontSize: 13, marginTop: 10 }} aria-live="polite">
+                  {syncMessage ||
+                    (configured
+                      ? user
+                        ? "Saving queues the scan on this device first, then syncs it to your PostgreSQL account history. Offline scans sync on reconnect."
+                        : "Queued scans appear in the dashboard and sync to your account history after you sign in."
+                      : "Queued scans appear in the dashboard. Demo mode — connect Supabase to enable accounts and cloud history sync.")}
                 </p>
               </CardContent>
               </Card>

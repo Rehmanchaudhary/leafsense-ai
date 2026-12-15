@@ -1,24 +1,31 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import TreatmentPanel from "@/components/TreatmentPanel";
+import { useAuth } from "@/components/AuthProvider";
+import { useScanHistory } from "@/lib/useScanHistory";
 
 /* Scan reports.
  *
  * Data honesty rules:
- *  - Real reports come only from this device's queued scans
- *    (localStorage "scanQueue", written by /scan). A queued scan with
+ *  - Real reports come from the farmer's real scan history: this
+ *    device's queue (localStorage "scanQueue", written by /scan)
+ *    merged/deduped with their PostgreSQL account history when
+ *    Supabase is connected and they are signed in. Demo mode or
+ *    signed out = device queue only, labelled as such. A scan with
  *    no accepted diagnosis is shown as needing review — never given
  *    an invented diagnosis, confidence, severity or dosage.
  *  - When no real scans exist yet, clearly-labelled SAMPLE reports
  *    demonstrate the layout. Sample data is badged on the header,
  *    every card and the chart, and is never presented as farmer data.
- *  - Treatment guidance is a placeholder until the treatment
- *    knowledge base lands; dosage is never guessed. */
+ *  - Treatment guidance comes from the verified knowledge base
+ *    (src/lib/kb.js via TreatmentPanel) for accepted diagnoses only;
+ *    chemical dosage is never shown or guessed. */
 
 const SAMPLE_REPORTS = [
   { id: "sample-1", sample: true, name: "tomato-leaf-row4.jpg", at: "2026-12-12T09:14:00", crop: "Tomato", label: "Tomato___Late_blight", confidence: 0.94, severity: "high", status: "sample", modelVersion: "sample" },
@@ -52,12 +59,17 @@ function severitySignal(report) {
     return map[report.severity] || ["sev-unknown", "Severity not recorded"];
   }
   if (isHealthy(report.label)) return ["sev-low", "No disease detected"];
-  return ["sev-unknown", "Severity not recorded yet"];
+  if (typeof report.discolouredCoverage === "number") {
+    const pct = report.discolouredCoverage;
+    const cls = pct < 10 ? "sev-low" : pct < 30 ? "sev-moderate" : "sev-high";
+    return [cls, `Discolouration signal ${pct}% (not a clinical grade)`];
+  }
+  return ["sev-unknown", "Severity signal not recorded for this scan"];
 }
 
-function normaliseQueue(queue) {
-  return queue.map((q, i) => ({
-    id: `device-${i}-${q.at || ""}`,
+function normaliseScans(scans) {
+  return scans.map((q, i) => ({
+    id: q.clientId || q.cloudId || `device-${i}-${q.at || ""}`,
     sample: false,
     name: q.name || "Leaf scan",
     at: q.at || null,
@@ -65,29 +77,40 @@ function normaliseQueue(queue) {
     label: q.diagnosis?.label || null,
     confidence: typeof q.diagnosis?.confidence === "number" ? q.diagnosis.confidence : null,
     severity: null,
-    status: q.status || "queued-offline",
+    discolouredCoverage:
+      typeof q.discolouredCoverage === "number" ? q.discolouredCoverage : null,
+    status:
+      q.syncStatus === "synced"
+        ? "synced to account"
+        : q.syncStatus === "failed"
+          ? "sync failed — queued on device"
+          : q.status || "queued-offline",
     outcome: q.outcome || null,
     greenCoverage: typeof q.greenCoverage === "number" ? q.greenCoverage : null,
     modelVersion: q.modelVersion || null,
+    source: q.source || "device",
   }));
 }
 
 export default function ReportsPage() {
-  const [reports, setReports] = useState(null); // null = loading from device
-  const [usingSample, setUsingSample] = useState(false);
+  const { configured, user } = useAuth();
+  const { scans, ready, cloudState, cloudError, source } = useScanHistory();
   const [filter, setFilter] = useState("all");
 
-  useEffect(() => {
-    let queue = [];
-    try { queue = JSON.parse(localStorage.getItem("scanQueue") || "[]"); } catch { queue = []; }
-    if (Array.isArray(queue) && queue.length > 0) {
-      setReports(normaliseQueue(queue));
-      setUsingSample(false);
-    } else {
-      setReports(SAMPLE_REPORTS);
-      setUsingSample(true);
-    }
-  }, []);
+  const usingSample = ready && scans.length === 0;
+  const reports = !ready
+    ? null // loading from device/account
+    : usingSample
+      ? SAMPLE_REPORTS
+      : normaliseScans(scans);
+  const sourceLabel =
+    source === "cloud-and-device"
+      ? "Account history (PostgreSQL) + this device, deduped"
+      : source === "device-cloud-failed"
+        ? "On-device scan queue (cloud history could not load)"
+        : source === "device-signed-out"
+          ? "On-device scan queue (signed out)"
+          : "On-device scan queue (demo mode)";
 
   const stats = useMemo(() => {
     const list = reports || [];
@@ -130,8 +153,9 @@ export default function ReportsPage() {
             <span className="eyebrow">🧾 Scan reports</span>
             <h1 style={{ marginBottom: 10 }}>Crop health reports.</h1>
             <p className="lede">
-              Every leaf scan becomes a report: diagnosis, model confidence, severity signal and —
-              once the treatment knowledge base is connected — treatment guidance scaled to land size.
+              Every leaf scan becomes a report: diagnosis, model confidence, severity signal and
+              treatment guidance from the verified knowledge base (chemical dosage is never
+              invented — it follows the local product label and expert advice).
             </p>
           </div>
           <div className="report-actions">
@@ -149,7 +173,7 @@ export default function ReportsPage() {
                 <>
                   <Badge variant="warning">Sample demo data</Badge>
                   <span className="report-meta">
-                    No scans are queued on this device yet, so these clearly-labelled sample reports
+                    No scans in {user ? "your account or on this device" : "this device's queue"} yet, so these clearly-labelled sample reports
                     show the layout. They are <b>not</b> real farmer data.{" "}
                     <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link>{" "}
                     and queue it — your real report replaces the samples here.
@@ -157,11 +181,21 @@ export default function ReportsPage() {
                 </>
               ) : (
                 <>
-                  <Badge variant="success">Real scans from this device</Badge>
+                  <Badge variant="success">
+                    {source === "cloud-and-device" ? "Real scans · account + device" : "Real scans from this device"}
+                  </Badge>
                   <span className="report-meta">
-                    {stats.total} queued scan{stats.total === 1 ? "" : "s"} read from this device&apos;s
-                    offline queue. Scans without an accepted diagnosis are marked “needs review” —
+                    {stats.total} scan{stats.total === 1 ? "" : "s"} from {sourceLabel.toLowerCase()}.
+                    Scans without an accepted diagnosis are marked “needs review” —
                     nothing is guessed.
+                    {cloudState === "failed"
+                      ? ` Cloud history could not load (${cloudError}); showing device scans only.`
+                      : ""}
+                    {!configured
+                      ? " Demo mode — connect Supabase to enable accounts and cloud history."
+                      : !user
+                        ? " Sign in to include your account history."
+                        : ""}
                   </span>
                 </>
               )}
@@ -172,7 +206,7 @@ export default function ReportsPage() {
             </div>
             <div className="kv">
               <span>Data source</span>
-              <b>{usingSample ? "Sample / demo reports (labelled)" : "On-device scan queue (localStorage)"}</b>
+              <b>{usingSample ? "Sample / demo reports (labelled)" : sourceLabel}</b>
             </div>
           </CardContent>
         </Card>
@@ -180,7 +214,7 @@ export default function ReportsPage() {
         <div className="stats" style={{ marginTop: 18 }}>
           <div className="stat">
             <div className="num">{stats.total}</div>
-            <div className="lbl">Total reports{usingSample ? " (sample)" : " on this device"}</div>
+            <div className="lbl">Total reports{usingSample ? " (sample)" : source === "cloud-and-device" ? " in your history" : " on this device"}</div>
           </div>
           <div className="stat">
             <div className="num">{stats.accepted}</div>
@@ -202,8 +236,8 @@ export default function ReportsPage() {
               <CardTitle>Outbreak signal — detections by diagnosis</CardTitle>
               <CardDescription>
                 {usingSample
-                  ? "Sample counts only, to show the chart. Real counts come from queued scans on this device."
-                  : "Counts from this device's queued scans. Regional outbreak mapping connects with account sync."}
+                  ? "Sample counts only, to show the chart. Real counts come from your real scan history."
+                  : `Counts from ${sourceLabel.toLowerCase()}. Regional outbreak mapping is a later phase.`}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -247,10 +281,11 @@ export default function ReportsPage() {
               <div className="kv"><span>🟢 Diagnosis + confidence</span><b>On-device model output</b></div>
               <div className="kv"><span>🟡 Low confidence</span><b>Rejected — retake or expert review</b></div>
               <div className="kv"><span>🔴 Severity</span><b>Signal only until severity model lands</b></div>
-              <div className="kv"><span>💊 Treatment &amp; dosage</span><b>Coming with treatment knowledge base</b></div>
+              <div className="kv"><span>💊 Treatment guidance</span><b>Verified knowledge base, per diagnosis</b></div>
               <p style={{ marginTop: 12 }}>
-                Dosage is never invented. Until the treatment knowledge base is connected and
-                verified, every report says so plainly instead of guessing a spray amount.
+                Dosage is never invented. Reports show symptoms, cultural/mechanical controls
+                and prevention from the knowledge base; any chemical rate must come from the
+                locally registered product label and a local agriculture expert.
               </p>
             </CardContent>
           </Card>
@@ -321,11 +356,16 @@ export default function ReportsPage() {
                             <b>{r.sample ? "Sample demo report" : r.status}</b>
                           </div>
 
-                          <div className="treatment-box">
-                            <b>Treatment guidance — coming with the treatment knowledge base.</b>{" "}
-                            Verified treatment steps and dosage scaled to land size will appear here.
-                            Until then, no dosage is shown rather than an invented one.
-                          </div>
+                          {r.label ? (
+                            <TreatmentPanel label={r.label} compact />
+                          ) : (
+                            <div className="treatment-box">
+                              <b>No treatment guidance without a diagnosis.</b>{" "}
+                              This scan needs a retake or expert review first — guidance is
+                              only shown for an accepted diagnosis, and chemical dosage is
+                              never invented.
+                            </div>
+                          )}
                         </CardContent>
                       </Card>
                     );
@@ -369,7 +409,7 @@ export default function ReportsPage() {
             <p className="report-meta" style={{ marginTop: 12 }}>
               {usingSample
                 ? "All rows above are sample/demo data shown only to demonstrate the report design."
-                : "Rows above are this device's queued scans. Cloud history and expert verification connect with account sign-in."}{" "}
+                : `Rows above are your real scans (${sourceLabel.toLowerCase()}). Expert verification is a later phase.`}{" "}
               <Link href="/dashboard" style={{ color: "var(--lime)", fontWeight: 700 }}>Open dashboard →</Link>
             </p>
           </CardContent>
