@@ -28,6 +28,7 @@ export default function MouseGlow() {
     let raf = 0;
     let running = false;
     let seen = false;
+    let spotRaf = 0;
 
     glow.style.opacity = "0";
     glow.style.transition = "opacity .6s ease";
@@ -35,7 +36,7 @@ export default function MouseGlow() {
     const loop = () => {
       x += (tx - x) * 0.085;
       y += (ty - y) * 0.085;
-      glow.style.transform = `translate3d(${x - 340}px, ${y - 340}px, 0)`;
+      glow.style.transform = `translate3d(${x - 260}px, ${y - 260}px, 0)`;
       // Keep looping only while still easing toward the target.
       if (Math.abs(tx - x) > 0.4 || Math.abs(ty - y) > 0.4) {
         raf = requestAnimationFrame(loop);
@@ -59,11 +60,17 @@ export default function MouseGlow() {
         y = ty;
         glow.style.opacity = "1";
       }
-      const card = e.target.closest?.(SPOTLIGHT_SELECTOR);
-      if (card) {
-        const r = card.getBoundingClientRect();
-        card.style.setProperty("--mx", `${e.clientX - r.left}px`);
-        card.style.setProperty("--my", `${e.clientY - r.top}px`);
+      if (!spotRaf) {
+        const target = e.target, cx = e.clientX, cy = e.clientY;
+        spotRaf = requestAnimationFrame(() => {
+          spotRaf = 0;
+          const card = target.closest?.(SPOTLIGHT_SELECTOR);
+          if (card) {
+            const r = card.getBoundingClientRect();
+            card.style.setProperty("--mx", `${cx - r.left}px`);
+            card.style.setProperty("--my", `${cy - r.top}px`);
+          }
+        });
       }
       kick();
     };

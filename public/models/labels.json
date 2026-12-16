@@ -13,8 +13,10 @@
     0.225
   ],
   "threshold": 0.7,
-  "testAccuracy": 0.9537,
-  "testImages": 2247,
+  "testAccuracy": 0.9535,
+  "testImages": 10948,
+  "testCorrect": 10439,
+  "macroF1": 0.9441,
   "labels": [
     "Apple — Apple scab",
     "Apple — Black rot",

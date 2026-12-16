@@ -123,7 +123,7 @@ function AuthForm() {
   return (
     <main className="page">
       <div className="wrap auth-wrap">
-        <span className="eyebrow">👤 Farmer account</span>
+        <span className="eyebrow">Farmer account</span>
         <h1>{mode === "signup" ? "Create your account." : "Welcome back."}</h1>
         <p className="lede" style={{ marginBottom: 28 }}>
           Sign in so your leaf scans, fields and reports save to your own
@@ -138,7 +138,7 @@ function AuthForm() {
 
         {!configured && (
           <Alert variant="warning" role="status" style={{ marginBottom: 18 }}>
-            <AlertTitle>Demo mode — connect Supabase to enable accounts</AlertTitle>
+            <AlertTitle>Accounts are not connected on this deployment</AlertTitle>
             <AlertDescription>{DEMO_MODE_DETAIL}</AlertDescription>
           </Alert>
         )}
@@ -290,7 +290,7 @@ function AuthForm() {
 
                   <Button type="submit" disabled={!configured || busy} style={{ width: "100%" }}>
                     {!configured
-                      ? "Demo mode — accounts not connected yet"
+                      ? "Accounts not connected on this deployment"
                       : busy
                         ? mode === "signup"
                           ? "Creating account…"

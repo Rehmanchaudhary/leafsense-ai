@@ -8,6 +8,8 @@ import AutomationCentre from "@/components/AutomationCentre";
 import AccountPanel from "@/components/AccountPanel";
 import { useAuth } from "@/components/AuthProvider";
 import { useScanHistory } from "@/lib/useScanHistory";
+import { getDemoScans, DEMO_WEATHER, DEMO_RISK_TREND } from "@/lib/demoData";
+import { DemoBanner, DemoLiveToggle, useDemoMode } from "@/components/DemoMode";
 
 /* Farmer dashboard.
  *
@@ -33,7 +35,11 @@ function prettyLabel(label) {
 
 export default function DashboardPage() {
   const { configured, user } = useAuth();
-  const { scans: queue, cloudState, cloudError, source } = useScanHistory();
+  const { scans: realQueue, ready, cloudState, cloudError, source } = useScanHistory();
+  const { demoActive, mode, setMode } = useDemoMode(realQueue.length > 0);
+  /* Demo records render only in the empty state; real scans replace
+   * them automatically and automation/risk below always uses real. */
+  const queue = demoActive ? getDemoScans() : realQueue;
   const historyLabel =
     source === "cloud-and-device"
       ? "your account history + this device"
@@ -72,33 +78,35 @@ export default function DashboardPage() {
   return (
     <main className="page">
       <div className="wrap">
-        <span className="eyebrow">📊 Farmer dashboard</span>
+        <span className="eyebrow">Farmer dashboard</span>
         <h1>Your fields, at a glance.</h1>
         <p className="lede" style={{ marginBottom: 36 }}>
-          Live field weather, a transparent outbreak-risk score and alert
+          Field weather, a transparent outbreak-risk score and alert
           automation — computed from real forecast data and your real scan
-          history ({historyLabel}).
-          {!configured
-            ? " Demo mode — connect Supabase to enable accounts and cloud history."
-            : user
+          history ({historyLabel}). Weather and history sync need connectivity;
+          on-device leaf inference works offline.
+          {user
               ? " Signed in: queued scans sync to your PostgreSQL account history."
               : " Sign in to sync queued scans to your account history."}
         </p>
 
+        <DemoLiveToggle mode={mode} onChange={setMode} hasRealScans={realQueue.length > 0} noun="scans" />
+        {demoActive && <DemoBanner noun="scans" />}
+
         <div className="grid3">
           <Card>
             <CardContent>
-              <Badge variant="success">
-                {source === "cloud-and-device" ? "Account + device history" : "Live on this device"}
+              <Badge variant={demoActive ? "warning" : "success"}>
+                {demoActive ? "Demo data (sample)" : source === "cloud-and-device" ? "Account + device history" : "Live on this device"}
               </Badge>
               <h3 style={{ marginTop: 14 }}>{user ? "Scans in your history" : "Queued scans"}</h3>
               <div style={{ fontSize: 44, fontWeight: 850, color: "var(--lime)" }}>{queue.length}</div>
               <p>
-                {user
-                  ? "from your PostgreSQL account history and this device, deduped"
-                  : configured
-                    ? "on this device — sign in to sync them to your account history"
-                    : "on this device (demo mode — cloud history not connected yet)"}
+                {demoActive
+                  ? "sample records for presentation — scan a real leaf to replace them"
+                  : user
+                    ? "from your PostgreSQL account history and this device, deduped"
+                    : "on this device — sign in to sync them to your account history"}
               </p>
               <Button asChild size="sm" style={{ marginTop: 16 }}>
                 <Link href="/scan">New scan</Link>
@@ -138,15 +146,16 @@ export default function DashboardPage() {
           <Card>
             <CardContent>
               <Badge variant={diseasedCount > 0 ? "warning" : "success"}>
-                {diseasedCount > 0 ? "Disease detected on this device" : "No disease detected yet"}
+                {demoActive ? "Sample detections (demo)" : diseasedCount > 0 ? "Disease detected" : "No disease detected yet"}
               </Badge>
               <h3 style={{ marginTop: 14 }}>Diseased detections</h3>
               <div style={{ fontSize: 44, fontWeight: 850, color: diseasedCount > 0 ? "var(--amber)" : "var(--lime)" }}>
                 {diseasedCount}
               </div>
               <p>
-                of {queue.length} scan{queue.length === 1 ? "" : "s"} in {historyLabel}.
-                These detections feed the outbreak-risk score below.
+                {demoActive
+                  ? `of ${queue.length} sample scans (demo data, not real diagnoses).`
+                  : `of ${queue.length} scan${queue.length === 1 ? "" : "s"} in ${historyLabel}. These detections feed the outbreak-risk score below.`}
               </p>
             </CardContent>
           </Card>
@@ -167,12 +176,12 @@ export default function DashboardPage() {
           </Card>
         )}
 
-        <AutomationCentre queue={queue} />
+        <AutomationCentre queue={realQueue} />
 
         <div className="grid2" style={{ marginTop: 18 }}>
           <Card>
             <CardContent>
-              <h3>Scan history</h3>
+              <h3>{demoActive ? "Recent activity (sample)" : "Recent activity — scan history"}</h3>
               {queue.length === 0 ? (
                 <p>No scans yet. <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link> and save it to see it here.</p>
               ) : (
@@ -187,8 +196,10 @@ export default function DashboardPage() {
                       </small>
                     </span>
                     <b>
-                      {q.greenCoverage != null ? `${q.greenCoverage}% green · ` : ""}
-                      {q.syncStatus === "synced"
+                      {q.greenCoverage != null ? `${q.greenCoverage}% green-leaf coverage (photo quality signal) · ` : ""}
+                      {q.sample
+                        ? "sample demo record"
+                        : q.syncStatus === "synced"
                         ? "synced to account"
                         : q.syncStatus === "failed"
                           ? "sync failed — queued on device"
@@ -201,12 +212,14 @@ export default function DashboardPage() {
           </Card>
           <Card>
             <CardContent>
-              <Badge variant="success">Real counts · {historyLabel}</Badge>
+              <Badge variant={demoActive ? "warning" : "success"}>{demoActive ? "Demo counts (sample)" : `Real counts · ${historyLabel}`}</Badge>
               <h3 style={{ marginTop: 12 }}>Scans per day (last 7 days)</h3>
               <p style={{ fontSize: 13.5 }}>
-                {weekTotal === 0
-                  ? "No scans in the last 7 days yet — the bars fill from your real scan history."
-                  : `${weekTotal} scan${weekTotal === 1 ? "" : "s"} in the last 7 days.`}
+                {demoActive
+                  ? `${weekTotal} sample scans in the last 7 days (demo data).`
+                  : weekTotal === 0
+                    ? "No scans in the last 7 days yet — the bars fill from your real scan history."
+                    : `${weekTotal} scan${weekTotal === 1 ? "" : "s"} in the last 7 days.`}
               </p>
               <div className="bars" role="img" aria-label={`Scans per day, last 7 days: ${last7.map((d) => d.count).join(", ")}`}>
                 {last7.map((d, i) => (
@@ -231,16 +244,36 @@ export default function DashboardPage() {
           </Card>
         </div>
 
+        {demoActive && (
+          <div className="grid2" style={{ marginTop: 18 }}>
+            <Card><CardContent>
+              <Badge variant="warning">Sample weather (demo)</Badge>
+              <h3 style={{ marginTop: 12 }}>{DEMO_WEATHER.location}</h3>
+              <div className="kv"><span>Temperature</span><b>{DEMO_WEATHER.tempC}°C (sample)</b></div>
+              <div className="kv"><span>Humidity</span><b>{DEMO_WEATHER.humidity}% (sample)</b></div>
+              <div className="kv"><span>Rain, last 7 days</span><b>{DEMO_WEATHER.rainMm7d} mm (sample)</b></div>
+              <div className="kv"><span>Leaf wetness</span><b>{DEMO_WEATHER.leafWetness}</b></div>
+              <p style={{ fontSize: 13, marginTop: 10 }}>Live Open-Meteo weather is in the automation centre above; this card only demonstrates the layout.</p>
+            </CardContent></Card>
+            <Card><CardContent>
+              <Badge variant="warning">Sample risk trend (demo)</Badge>
+              <h3 style={{ marginTop: 12 }}>{DEMO_WEATHER.riskLabel}: {DEMO_WEATHER.riskScore}/100</h3>
+              <div className="bars" role="img" aria-label={`Sample outbreak-risk trend: ${DEMO_RISK_TREND.join(", ")}`}>
+                {DEMO_RISK_TREND.map((v, i) => (
+                  <i key={i} title={`Sample risk ${v}/100`} style={{ height: `${v}%`, opacity: 0.45 + (v / 100) * 0.55 }} />
+                ))}
+              </div>
+              <p style={{ fontSize: 13, marginTop: 10 }}>Demo scores only. The real score is rule-based and transparent: 60 points weather + 40 points scan history, formula shown in the automation centre.</p>
+            </CardContent></Card>
+          </div>
+        )}
+
         <Card style={{ marginTop: 18 }}>
           <CardContent>
             <Badge variant="outline">Roadmap</Badge>
             <h3 style={{ marginTop: 12 }}>Built vs next</h3>
             <ul style={{ paddingLeft: 18, display: "grid", gap: 6 }}>
-              <li>
-                {configured
-                  ? "Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: connected on this deployment."
-                  : "Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: code complete, activates when Supabase keys are connected (demo mode until then)."}
-              </li>
+              <li>Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: live via Supabase, with Row Level Security on every table.</li>
               <li>Cloud photo storage for scan images (diagnosis records sync today; photos stay on device).</li>
               <li>Regional outbreak map built from anonymised detections.</li>
               <li>Expert verification queue for low-confidence cases.</li>

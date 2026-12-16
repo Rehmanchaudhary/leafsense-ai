@@ -1,0 +1,12 @@
+{
+  "name": "Intelligent Crop Health & Robotic Scouting Platform",
+  "short_name": "Crop Health",
+  "description": "On-device leaf disease detection, treatment guidance and outbreak-risk scoring — works offline.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c1710",
+  "theme_color": "#0c1710",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

@@ -26,6 +26,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,10 +50,21 @@ function missingEnv() {
 
 export async function GET() {
   const missing = missingEnv();
-  return NextResponse.json({ configured: missing.length === 0, missing });
+  return NextResponse.json({
+    mode: "configurable",
+    note: "Configurable channel: needs RESEND_API_KEY + EMAIL_FROM; until then no email is sent (501) and download/mailto fallbacks apply.",
+    configured: missing.length === 0,
+    missing,
+  });
 }
 
 export async function POST(request) {
+  /* Strict per-IP rate limit (5/min): this endpoint can send mail when
+   * configured, so it is throttled harder than chat/diagnose. Sign-in
+   * is not required so the demo flow keeps working; validation, size
+   * caps and the honest not-configured 501 remain in force. */
+  const rl = rateLimit(request, "email", { limit: 5, windowMs: 60_000 });
+  if (rl.limited) return tooManyRequests(rl.retryAfterSec, "Too many email requests — please wait a minute.");
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) {
     return fail(413, "body_too_large", "Request body exceeds the 160 KB limit.");

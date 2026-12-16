@@ -46,7 +46,7 @@ export default function TreatmentPanel({ label, compact = false }) {
   return (
     <section style={box} aria-label={`Treatment guidance for ${entry.label}`}>
       <b style={{ fontSize: 15 }}>
-        {entry.healthy ? "🌿 Care guidance" : "💊 Treatment guidance"} — {entry.label}
+        {entry.healthy ? "Care guidance" : "Treatment guidance"} — {entry.label}
       </b>
       <p style={{ fontSize: 13, marginTop: 4, color: "var(--muted, #a7bfa4)" }}>
         From the verified treatment knowledge base
@@ -75,6 +75,7 @@ export default function TreatmentPanel({ label, compact = false }) {
       </p>
       {!entry.healthy && (
         <p style={{ fontSize: 13, lineHeight: 1.6, marginTop: 8, color: "var(--amber, #fbbf24)" }}>
+          <b>No dosage invented — follow registered product label + local agriculture expert.</b>{" "}
           {DOSAGE_NOTE_EN}
         </p>
       )}

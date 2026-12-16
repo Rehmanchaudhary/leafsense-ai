@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { Download, Printer, ScanSearch } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import TreatmentPanel from "@/components/TreatmentPanel";
 import { useAuth } from "@/components/AuthProvider";
 import { useScanHistory } from "@/lib/useScanHistory";
+import { getDemoScans, DEMO_RISK_TREND } from "@/lib/demoData";
+import { DemoBanner, DemoLiveToggle, useDemoMode } from "@/components/DemoMode";
+import DiagnosisFeedback from "@/components/DiagnosisFeedback";
 
 /* Scan reports.
  *
@@ -27,14 +31,6 @@ import { useScanHistory } from "@/lib/useScanHistory";
  *    (src/lib/kb.js via TreatmentPanel) for accepted diagnoses only;
  *    chemical dosage is never shown or guessed. */
 
-const SAMPLE_REPORTS = [
-  { id: "sample-1", sample: true, name: "tomato-leaf-row4.jpg", at: "2026-12-12T09:14:00", crop: "Tomato", label: "Tomato___Late_blight", confidence: 0.94, severity: "high", status: "sample", modelVersion: "sample" },
-  { id: "sample-2", sample: true, name: "potato-leaf-north.jpg", at: "2026-12-11T16:40:00", crop: "Potato", label: "Potato___Early_blight", confidence: 0.88, severity: "moderate", status: "sample", modelVersion: "sample" },
-  { id: "sample-3", sample: true, name: "tomato-healthy-check.jpg", at: "2026-12-11T11:05:00", crop: "Tomato", label: "Tomato___healthy", confidence: 0.97, severity: "low", status: "sample", modelVersion: "sample" },
-  { id: "sample-4", sample: true, name: "pepper-leaf-closeup.jpg", at: "2026-12-10T14:22:00", crop: "Pepper", label: "Pepper,_bell___Bacterial_spot", confidence: 0.76, severity: "moderate", status: "sample", modelVersion: "sample" },
-  { id: "sample-5", sample: true, name: "blurry-leaf-retake.jpg", at: "2026-12-10T08:31:00", crop: "—", label: null, confidence: null, severity: null, status: "sample · needs retake", modelVersion: "sample" },
-  { id: "sample-6", sample: true, name: "tomato-leaf-row9.jpg", at: "2026-12-09T17:48:00", crop: "Tomato", label: "Tomato___Late_blight", confidence: 0.91, severity: "high", status: "sample", modelVersion: "sample" },
-];
 
 function prettyLabel(label) {
   if (!label) return null;
@@ -50,27 +46,20 @@ function isHealthy(label) {
   return !!label && /healthy/i.test(label);
 }
 function severitySignal(report) {
-  if (report.sample && report.severity) {
-    const map = {
-      low: ["sev-low", "Low severity (sample)"],
-      moderate: ["sev-moderate", "Moderate severity (sample)"],
-      high: ["sev-high", "High severity (sample)"],
-    };
-    return map[report.severity] || ["sev-unknown", "Severity not recorded"];
-  }
+  const suffix = report.sample ? " (sample)" : "";
   if (isHealthy(report.label)) return ["sev-low", "No disease detected"];
   if (typeof report.discolouredCoverage === "number") {
     const pct = report.discolouredCoverage;
     const cls = pct < 10 ? "sev-low" : pct < 30 ? "sev-moderate" : "sev-high";
-    return [cls, `Discolouration signal ${pct}% (not a clinical grade)`];
+    return [cls, `Experimental discolouration severity signal ${pct}%${suffix} — not a clinical grade`];
   }
-  return ["sev-unknown", "Severity signal not recorded for this scan"];
+  return ["sev-unknown", "Experimental severity signal not recorded for this scan"];
 }
 
 function normaliseScans(scans) {
   return scans.map((q, i) => ({
     id: q.clientId || q.cloudId || `device-${i}-${q.at || ""}`,
-    sample: false,
+    sample: !!q.sample,
     name: q.name || "Leaf scan",
     at: q.at || null,
     crop: cropOf(q.diagnosis?.label),
@@ -96,13 +85,24 @@ export default function ReportsPage() {
   const { configured, user } = useAuth();
   const { scans, ready, cloudState, cloudError, source } = useScanHistory();
   const [filter, setFilter] = useState("all");
+  const [compareA, setCompareA] = useState("");
+  const [compareB, setCompareB] = useState("");
+  const [expertQueue, setExpertQueue] = useState(() => {
+    try { return typeof window === "undefined" ? [] : JSON.parse(localStorage.getItem("expertReviewQueue") || "[]"); } catch { return []; }
+  });
+  const sendToExpert = (r) => {
+    const entry = { id: r.id, name: r.name, label: r.label, at: r.at, status: "Pending", queuedAt: new Date().toISOString(), sample: !!r.sample };
+    setExpertQueue((q) => {
+      const next = q.some((x) => x.id === r.id) ? q : [entry, ...q];
+      try { localStorage.setItem("expertReviewQueue", JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
 
-  const usingSample = ready && scans.length === 0;
-  const reports = !ready
-    ? null // loading from device/account
-    : usingSample
-      ? SAMPLE_REPORTS
-      : normaliseScans(scans);
+  const { demoActive: usingSample, mode, setMode } = useDemoMode(scans.length > 0);
+  const reports = usingSample
+    ? normaliseScans(getDemoScans())
+    : normaliseScans(scans);
   const sourceLabel =
     source === "cloud-and-device"
       ? "Account history (PostgreSQL) + this device, deduped"
@@ -110,7 +110,7 @@ export default function ReportsPage() {
         ? "On-device scan queue (cloud history could not load)"
         : source === "device-signed-out"
           ? "On-device scan queue (signed out)"
-          : "On-device scan queue (demo mode)";
+          : "On-device scan queue";
 
   const stats = useMemo(() => {
     const list = reports || [];
@@ -148,18 +148,27 @@ export default function ReportsPage() {
   return (
     <main className="page">
       <div className="wrap">
+        <DemoLiveToggle mode={mode} onChange={setMode} hasRealScans={scans.length > 0} noun="reports" />
+        {usingSample && <DemoBanner noun="reports" />}
         <div className="report-head">
           <div>
-            <span className="eyebrow">🧾 Scan reports</span>
+            <span className="eyebrow">Scan reports</span>
             <h1 style={{ marginBottom: 10 }}>Crop health reports.</h1>
             <p className="lede">
-              Every leaf scan becomes a report: diagnosis, model confidence, severity signal and
-              treatment guidance from the verified knowledge base (chemical dosage is never
-              invented — it follows the local product label and expert advice).
+              Every leaf scan becomes a report: diagnosis, model confidence, experimental discolouration severity signal and
+              treatment guidance from the verified knowledge base (no dosage invented —
+              follow registered product label + local agriculture expert).
             </p>
           </div>
           <div className="report-actions">
-            <Button variant="outline" onClick={() => window.print()}>🖨️ Print / save PDF</Button>
+            <Button variant="outline" onClick={() => window.print()}><Printer size={16} aria-hidden="true" /> Print / save PDF</Button>
+            <Button variant="outline" onClick={() => {
+              const list = reports || [];
+              const rows = list.map((r) => `<tr><td>${r.name}${r.sample ? " (sample)" : ""}</td><td>${r.at ? new Date(r.at).toLocaleString() : "—"}</td><td>${r.label ? prettyLabel(r.label) : "No accepted diagnosis"}</td><td>${r.confidence != null ? Math.round(r.confidence * 100) + "%" : "—"}</td><td>${typeof r.discolouredCoverage === "number" ? r.discolouredCoverage + "% (experimental signal)" : "—"}</td></tr>`).join("");
+              const html = `<!doctype html><html><head><meta charset="utf-8"><title>Field Report</title><style>body{font-family:system-ui;margin:32px;color:#14201a}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left}</style></head><body><h1>Crop Health Field Report</h1><p>Generated ${new Date().toLocaleString()} · ${usingSample ? "SAMPLE / DEMO DATA — not real farmer diagnoses" : sourceLabel}</p><p>${stats.total} reports · ${stats.accepted} accepted diagnoses · ${stats.needsReview} needs review. Treatment guidance for accepted diagnoses is in the app knowledge base; no dosage invented — follow registered product label + local agriculture expert.</p><table><thead><tr><th>Scan</th><th>Date</th><th>Diagnosis</th><th>Confidence</th><th>Severity signal</th></tr></thead><tbody>${rows}</tbody></table><p>Disclaimer: model accuracy 95.35% (10,439 of 10,948, macro F1 0.9441) on PlantVillage held-out test set (controlled backgrounds); field validation pending. Confirm important diagnoses with an agriculture expert.</p></body></html>`;
+              const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+              const a = document.createElement("a"); a.href = url; a.download = "field-report.html"; a.click(); URL.revokeObjectURL(url);
+            }}><Download size={16} aria-hidden="true" /> Download Field Report</Button>
             <Button asChild><Link href="/scan">New leaf scan</Link></Button>
           </div>
         </div>
@@ -167,14 +176,11 @@ export default function ReportsPage() {
         <Card>
           <CardContent>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              {reports === null ? (
-                <Badge variant="outline">Loading reports from this device…</Badge>
-              ) : usingSample ? (
+              {usingSample ? (
                 <>
-                  <Badge variant="warning">Sample demo data</Badge>
+                  <Badge variant="warning">Demo data</Badge>
                   <span className="report-meta">
-                    No scans in {user ? "your account or on this device" : "this device's queue"} yet, so these clearly-labelled sample reports
-                    show the layout. They are <b>not</b> real farmer data.{" "}
+                    No real scans yet, so sample records demonstrate the layout.{" "}
                     <Link href="/scan" style={{ color: "var(--lime)", fontWeight: 700 }}>Scan a leaf</Link>{" "}
                     and queue it — your real report replaces the samples here.
                   </span>
@@ -192,7 +198,7 @@ export default function ReportsPage() {
                       ? ` Cloud history could not load (${cloudError}); showing device scans only.`
                       : ""}
                     {!configured
-                      ? " Demo mode — connect Supabase to enable accounts and cloud history."
+                      ? ""
                       : !user
                         ? " Sign in to include your account history."
                         : ""}
@@ -207,6 +213,12 @@ export default function ReportsPage() {
             <div className="kv">
               <span>Data source</span>
               <b>{usingSample ? "Sample / demo reports (labelled)" : sourceLabel}</b>
+            </div>
+            <div className="kv">
+              <span>Where your scans are stored</span>
+              <b>{user
+                ? "Cloud account history (PostgreSQL, Row Level Security) merged with this device's queue"
+                : "This device only (on-device queue) — sign in to sync to your cloud account history"}</b>
             </div>
           </CardContent>
         </Card>
@@ -278,18 +290,39 @@ export default function ReportsPage() {
               <CardDescription>Honest signals, in order of trust.</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="kv"><span>🟢 Diagnosis + confidence</span><b>On-device model output</b></div>
-              <div className="kv"><span>🟡 Low confidence</span><b>Rejected — retake or expert review</b></div>
-              <div className="kv"><span>🔴 Severity</span><b>Signal only until severity model lands</b></div>
-              <div className="kv"><span>💊 Treatment guidance</span><b>Verified knowledge base, per diagnosis</b></div>
+              <div className="kv"><span>Diagnosis + confidence</span><b>On-device model output</b></div>
+              <div className="kv"><span>Low confidence</span><b>Rejected — retake or expert review</b></div>
+              <div className="kv"><span>Severity</span><b>Experimental discolouration signal — not a clinical grade</b></div>
+              <div className="kv"><span>Treatment guidance</span><b>Verified knowledge base, per diagnosis</b></div>
               <p style={{ marginTop: 12 }}>
-                Dosage is never invented. Reports show symptoms, cultural/mechanical controls
-                and prevention from the knowledge base; any chemical rate must come from the
-                locally registered product label and a local agriculture expert.
+                No dosage invented — follow registered product label + local agriculture
+                expert. Reports show symptoms, cultural/mechanical controls and prevention
+                from the knowledge base.
               </p>
             </CardContent>
           </Card>
         </div>
+
+        {usingSample && (
+          <Card style={{ marginTop: 18 }}>
+            <CardHeader>
+              <CardTitle>Outbreak-risk trend — last 7 days (sample)</CardTitle>
+              <CardDescription>Demo scores showing how the trend view looks; live scoring uses real weather + your scan history on the dashboard.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="bars" role="img" aria-label={`Sample outbreak-risk trend: ${DEMO_RISK_TREND.join(", ")}`}>
+                {DEMO_RISK_TREND.map((v, i) => (
+                  <i key={i} title={`Sample risk ${v}/100`} style={{ height: `${v}%`, opacity: 0.45 + (v / 100) * 0.55 }} />
+                ))}
+              </div>
+              <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+                {DEMO_RISK_TREND.map((v, i) => (
+                  <span key={i} style={{ flex: 1, textAlign: "center", fontSize: 12, color: "var(--muted)" }}>{v}</span>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         <div style={{ marginTop: 26 }}>
           <Tabs value={filter} onValueChange={setFilter}>
@@ -319,7 +352,7 @@ export default function ReportsPage() {
                               </div>
                               <div className="report-meta">
                                 Crop: {r.crop}
-                                {r.greenCoverage != null ? ` · ${r.greenCoverage}% green coverage` : ""}
+                                {r.greenCoverage != null ? ` · ${r.greenCoverage}% green-leaf coverage (photo quality signal)` : ""}
                                 {r.modelVersion ? ` · model ${r.modelVersion}` : ""}
                               </div>
                             </div>
@@ -348,7 +381,7 @@ export default function ReportsPage() {
                           )}
 
                           <div className="kv" style={{ marginTop: 8 }}>
-                            <span>Severity signal</span>
+                            <span>Severity signal (experimental)</span>
                             <span className="severity"><i className={sevClass} />{sevText}</span>
                           </div>
                           <div className="kv">
@@ -356,6 +389,14 @@ export default function ReportsPage() {
                             <b>{r.sample ? "Sample demo report" : r.status}</b>
                           </div>
 
+                          {r.label && !r.sample && (
+                            <DiagnosisFeedback feedbackId={r.id} label={r.label} />
+                          )}
+                          {!r.label && (
+                            <Button size="sm" variant="outline" style={{ marginTop: 12 }} onClick={() => sendToExpert(r)}>
+                              {expertQueue.some((x) => x.id === r.id) ? "In Expert Review Queue · Pending" : "Send to Expert Review"}
+                            </Button>
+                          )}
                           {r.label ? (
                             <TreatmentPanel label={r.label} compact />
                           ) : (
@@ -376,6 +417,86 @@ export default function ReportsPage() {
           </Tabs>
         </div>
 
+
+
+        <Card style={{ marginTop: 18 }}>
+          <CardHeader>
+            <CardTitle>Expert Review Queue</CardTitle>
+            <CardDescription>
+              Preview workflow: uncertain scans marked for expert verification are stored
+              on this device with Pending status. No real agronomist is connected yet —
+              nothing is sent anywhere.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {expertQueue.length === 0 ? (
+              <p>No scans in the queue. Use “Send to Expert Review” on a needs-review report above.</p>
+            ) : expertQueue.map((x) => (
+              <div className="kv" key={x.id}>
+                <span>{x.name}{x.sample ? " (sample)" : ""}<br /><small>{x.label ? prettyLabel(x.label) : "No accepted diagnosis"} · queued {new Date(x.queuedAt).toLocaleString()}</small></span>
+                <Badge variant="warning">{x.status}</Badge>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <Card style={{ marginTop: 18 }}>
+          <CardHeader>
+            <CardTitle>Scan comparison{usingSample ? " (sample data)" : ""}</CardTitle>
+            <CardDescription>
+              Compare two scans over time — diagnosis, confidence and the experimental
+              discolouration signal. This is a monitoring aid, not clinically validated
+              disease progression.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {(() => {
+              const list = reports || [];
+              const a = list.find((r) => r.id === compareA) || list[1] || list[0];
+              const b = list.find((r) => r.id === compareB) || list[0];
+              if (!a || !b) return <p>Two scans are needed to compare.</p>;
+              const sel = (val, set, label) => (
+                <label style={{ display: "grid", gap: 6, fontSize: 13, fontWeight: 700 }}>{label}
+                  <select value={val || ""} onChange={(e) => set(e.target.value)}
+                    style={{ padding: "9px 10px", borderRadius: 10, background: "transparent", color: "inherit", border: "1px solid var(--line)" }}>
+                    <option value="">Latest / previous (auto)</option>
+                    {list.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name} · {r.at ? new Date(r.at).toLocaleDateString() : "no date"}{r.sample ? " (sample)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+              const row = (label, va, vb) => (
+                <div className="kv"><span>{label}</span><b>{va} → {vb}</b></div>
+              );
+              const conf = (r) => r.confidence != null ? `${Math.round(r.confidence * 100)}%` : "rejected";
+              const sig = (r) => typeof r.discolouredCoverage === "number" ? `${r.discolouredCoverage}%` : "not recorded";
+              const delta = (typeof a.discolouredCoverage === "number" && typeof b.discolouredCoverage === "number")
+                ? b.discolouredCoverage - a.discolouredCoverage : null;
+              return (
+                <>
+                  <div className="grid2">{sel(compareA, setCompareA, "Earlier scan")}{sel(compareB, setCompareB, "Later scan")}</div>
+                  <div style={{ marginTop: 14 }}>
+                    {row("Diagnosis", a.label ? prettyLabel(a.label) : "No accepted diagnosis", b.label ? prettyLabel(b.label) : "No accepted diagnosis")}
+                    {row("Model confidence", conf(a), conf(b))}
+                    {row("Date", a.at ? new Date(a.at).toLocaleDateString() : "—", b.at ? new Date(b.at).toLocaleDateString() : "—")}
+                    {row("Experimental discolouration signal", sig(a), sig(b))}
+                    {delta != null && (
+                      <p style={{ fontSize: 13.5, marginTop: 10 }}>
+                        Signal change: <b>{delta > 0 ? `+${delta}` : delta} points</b> — an experimental
+                        discolouration signal only, not a clinically validated measure of
+                        disease progression. Confirm important changes with an agriculture expert.
+                      </p>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
+          </CardContent>
+        </Card>
+
         <Card style={{ marginTop: 18 }}>
           <CardHeader>
             <CardTitle>Report register{usingSample ? " (sample data)" : ""}</CardTitle>
@@ -386,7 +507,7 @@ export default function ReportsPage() {
               <table className="report-table">
                 <thead>
                   <tr>
-                    <th>Scan</th><th>Date</th><th>Diagnosis</th><th>Confidence</th><th>Severity</th><th>Status</th>
+                    <th>Scan</th><th>Date</th><th>Diagnosis</th><th>Confidence</th><th>Severity (experimental)</th><th>Status</th>
                   </tr>
                 </thead>
                 <tbody>

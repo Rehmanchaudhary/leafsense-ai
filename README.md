@@ -1,216 +1,100 @@
 # Intelligent Crop Health & Robotic Scouting Platform
 
-🌐 **Live demo: https://crop-health-preview-rehmanchaudhary.vercel.app/**
+**Live demo:** https://crop-health-preview-rehmanchaudhary.vercel.app/
 
-A full-stack web platform that helps farmers detect crop disease from a leaf
-photo, understand severity, receive verified treatment guidance,
-and see infection mapped by a simulated greenhouse drone + rover scout pair.
-Designed to
-keep working offline in the field, with Urdu/English voice assistance and
-email, WhatsApp and workflow-automation alert channels.
+A full-stack AI product that helps farmers detect crop disease from a leaf
+photo, receive verified treatment guidance, and see infection mapped by a
+simulated greenhouse drone + rover scout pair. Built for the Introduction
+to Artificial Intelligence course, BS Robotics and AI, University of Lahore.
 
-> **Current status (Phase 3):** the complete product experience is built —
-> animated landing page, 3D drone + rover scout simulation, scan reports,
-> leaf-scan flow with on-device photo-quality checks and real in-browser
-> disease inference, an English/Roman Urdu chatbot + voice assistant
-> grounded in a verified 38-class treatment knowledge base, live
-> Open-Meteo weather with a transparent outbreak-risk score, and an
-> automation centre (n8n webhook dispatch, email reports, WhatsApp share).
-> The chatbot and weather work with no API keys; email sending and
-> hands-free WhatsApp need the owner's provider accounts (see below). The scan
-> page runs the trained model locally (see "On-device model" below), gates
-> photos with too little leaf in frame, and rejects low-confidence results
-> instead of guessing. If the model files are not present, it says so
-> plainly — no diagnosis or accuracy figure is ever invented. Measured on
-> 2,247 held-out PlantVillage test images, the shipped model scores
-> **95.37% accuracy (macro F1 0.9531)**; that is a controlled-background
-> lab-photo benchmark and field accuracy will be lower.
+## What it does
+
+- **Leaf disease detection** — upload a leaf photo; a custom-trained model
+  (MobileNetV2 features + MLP head, PlantVillage, 38 classes, 14 species)
+  diagnoses it on-device in the browser, offline-capable, with a backend
+  `/api/diagnose` endpoint for server verification. Low-confidence and
+  non-leaf photos are rejected with retake guidance instead of a guess.
+- **Measured performance** — 95.35% accuracy on the full held-out
+  PlantVillage test set (10,439 of 10,948 images), macro F1 0.9441, top-5
+  99.85%, Wilson 95% CI 94.94–95.73%. Controlled-background benchmark;
+  field validation is pending and field accuracy will be lower.
+- **AI Lab** — model card (Mitchell/Gebru format), per-class
+  precision/recall/F1, full 38×38 confusion matrix, confidence-threshold
+  trade-off with interactive slider, non-leaf rejection results, honest
+  limitations, downloadable model card, architecture diagram.
+- **Treatment guidance** — verified knowledge base for all 38 classes in
+  English and Roman Urdu. Chemical dosage is never invented; users are
+  directed to the registered product label and a local agriculture expert.
+- **Chatbot + voice assistant** — text chatbot and separate voice
+  assistant (English / Roman Urdu), grounded in the knowledge base; the
+  optional LLM layer only rephrases verified answers and never diagnoses.
+- **Authentication + database** — Supabase Auth and PostgreSQL with
+  row-level security; scan history syncs to the account, offline scans
+  queue and sync on reconnect.
+- **Weather + outbreak risk** — live Open-Meteo weather for Pakistani
+  cities and a transparent 0–100 outbreak-risk score (weather 60 points,
+  scan history 40 points) with the formula shown.
+- **Automation centre** — AI email-automation pipeline (scan → triage →
+  alert draft → routing), n8n webhook dispatch with SSRF protection and
+  idempotency, email report, WhatsApp share. Fully automatic sending
+  needs the owner's provider credentials.
+- **Robotic scout simulation** — 3D greenhouse with autonomous drone
+  aerial survey and rover scout (autonomous or manual WASD/button drive),
+  shared infection map, detection log, and real model capture: flagged
+  plants carry held-out test leaf images that the same on-device model
+  classifies live. Clearly labelled simulation; no physical robot is
+  connected. Simulated ROS 2-style telemetry feed and live state machine
+  (Survey → Inspect → Return → Charge → Resume) included.
+- **Dashboard + Reports** — labelled Demo Mode sample data for first-time
+  visitors, scan comparison, expert review queue preview, downloadable
+  field report.
+
+## Tech stack
+
+| Layer | Choice | Reason |
+|---|---|---|
+| Frontend | Next.js / React, shadcn/ui | Component UI, SSR, one deployable app |
+| Backend | Node.js API routes on Vercel | Course requirement, serverless scaling |
+| Database | Supabase PostgreSQL + RLS | Auth + relational history, per-user security |
+| AI model | MobileNetV2 + MLP → static int8 ONNX (2.95 MB) | Small enough for on-device browser inference |
+| Inference | ONNX Runtime Web (self-hosted WASM) | Offline diagnosis, no CDN dependency |
+| 3D | Three.js | Greenhouse drone/rover simulation |
+| Weather | Open-Meteo | Free, no API key |
+| Hosting | Vercel | Live demo, preview deployments |
+
+## Architecture
+
+Authentication → leaf image input → own model API (on-device ONNX +
+`/api/diagnose`) → verified knowledge base / optional LLM explainer →
+diagnosis, treatment guidance, reports and alerts. Full diagram and
+rationale: `docs/architecture-and-tech-stack.md`.
 
 ## Run locally
 
 ```bash
 npm install
-```
-
-```bash
 npm run dev
 ```
 
-Then open http://localhost:3000
+Open http://localhost:3000. The app runs without environment variables
+(chatbot, weather and on-device diagnosis work key-free); copy
+`.env.example` to `.env.local` to enable Supabase auth/database and the
+optional Groq/Resend integrations. Database schema: `supabase/schema.sql`
+(setup guide in `docs/supabase-setup-guide.md`).
 
-## Production build
+## Model details
 
-```bash
-npm run build
-```
+- Dataset: PlantVillage (CC0-1.0), 54,304 images, 38 classes; leaf-grouped
+  train/test split to prevent leakage.
+- Shipped model: static int8 ONNX, 2,951,680 bytes, confidence threshold
+  0.7 plus entropy/margin out-of-distribution guardrail.
+- Non-leaf rejection: 95.0% of 500 CIFAR-10 object images rejected.
+- Severity is an experimental discolouration signal, not a clinical grade.
+- Wheat, rice, cotton and sugarcane are not supported yet (Phase 2).
 
-```bash
-npm start
-```
+## Known limitations
 
-## On-device model
-
-Leaf scans run entirely in the browser with ONNX Runtime Web
-(`onnxruntime-web`, pinned in `package.json`; WASM-only entry point,
-single-threaded so no COOP/COEP headers are required). The app expects:
-
-- `public/models/plant-disease.onnx` — input `input`, float32
-  `[1,3,224,224]`, ImageNet-normalized RGB; output `logits` `[1,38]`
-- `public/models/labels.json` — `modelVersion`, `dataset`, `inputSize`,
-  `mean`, `std`, `threshold`, `testAccuracy` (0–1), `testImages` and the 38
-  `labels` in model output order
-
-The runtime WASM is self-hosted, never loaded from a CDN:
-`npm run copy-ort` copies `ort-wasm-simd-threaded.mjs` and
-`ort-wasm-simd-threaded.wasm` from `node_modules/onnxruntime-web/dist`
-into `public/ort/`, and `src/lib/inference.js` points
-`ort.env.wasm.wasmPaths` at `/ort/`. The copy runs automatically before
-`npm run dev` and `npm run build` (`predev`/`prebuild`), so fresh clones
-and Vercel builds regenerate it; `public/ort/` is gitignored. The service
-worker precaches the model, labels and runtime (cache-first) so scans work
-offline after the first visit — bump the cache version in `public/sw.js`
-whenever the model or runtime changes.
-
-## Backend model (server verification)
-
-`POST /api/diagnose` runs the same model files server-side
-(`public/models/plant-disease.onnx` + `labels.json`, read from disk) so
-an on-device result can be verified against the server. The scan page
-offers this as an explicit, non-blocking "Verify with server model"
-button after an on-device result; offline or unavailable, the
-on-device result stands and is labelled as such.
-
-Contract:
-
-- Request: `multipart/form-data` with an `image` file field
-  (JPEG/PNG/WebP, max 10 MB). The server EXIF-rotates, center-crops,
-  resizes to `inputSize` (224) with sharp and ImageNet-normalizes with
-  the mean/std from `labels.json` — the same preprocessing as
-  `src/lib/inference.js`.
-- `200` → `{ source: "backend", modelVersion, dataset, threshold,
-  top5: [{ label, confidence }], accepted }`, where
-  `accepted = top confidence >= threshold`. A low-confidence result is
-  returned with `accepted: false` and must not be presented as a
-  diagnosis.
-- Errors are honest JSON, never a fabricated diagnosis:
-  `400 { error: "bad_image" | "bad_request", message }`,
-  `413 { error: "image_too_large", message }`,
-  `503 { error: "model_unavailable", message }` (model files absent or
-  failed to load),
-  `500 { error: "inference_failed", message }`.
-- `GET /api/diagnose` → `{ ready: boolean, modelVersion?, dataset?,
-  threshold? }` status without running inference.
-
-Inference uses onnxruntime-web's WASM backend in Node (it ships a Node
-entry point; the self-hosted binaries in `public/ort/` serve both
-browser and server), so there is no native `onnxruntime-node` binary to
-bundle on Vercel. The session is cached across requests on a warm
-instance. `next.config.mjs` marks `onnxruntime-web`/`sharp` as
-server-external packages and traces `public/models/**` +
-`public/ort/**` into the function bundle, since Vercel serves `public/`
-from the CDN rather than inside the function. Remaining caveats:
-first-request cold start (WASM + model load) and single-threaded WASM
-speed — acceptable for a verification path; on-device stays primary.
-
-**Verified with the shipped model in place** (`plant-disease.onnx` +
-`labels.json`): `GET /api/diagnose` returns `ready: true`, and a POSTed
-held-out leaf photo returns the correct top label server-side, matching
-the on-device model. Note the runtime supports ONNX IR version ≤ 13 —
-the shipped model is IR 7 / opset 13.
-
-## Drone + rover scout simulation
-
-The greenhouse scene (`src/components/GreenhouseScene.js`, used on `/` and
-`/scout`) is a screen-only simulation — no physical drone or robot is
-connected, and all telemetry is labelled simulated. A detailed Three.js
-drone (spinning rotors with motion-blur discs, camera gimbal, status LEDs,
-landing skids) flies a closed lawnmower tour over the rows with banking,
-hover bob and yaw facing travel, sweeping a visible scanning cone with a
-ground footprint ring and grid-cell highlight. A ground rover patrols a
-serpentine route between rows at the same time. Both scouts write to one
-shared scanned/flagged state, so the minimap, flagged count and "last found
-by" chip always agree whichever scout finds a sick plant first; flagged
-plants turn amber with a pulsing ring + marker.
-
-Camera views switch with on-screen buttons or keys `1` / `2` / `3`
-(rover chase / drone aerial / top-down map) and always ease between views —
-no jump cuts. Dragging the canvas orbits in the drone/top views
-(`touch-action: pan-y` keeps vertical page scroll working on touch;
-double-click resets the orbit). The HUD shows simulated altitude, speed,
-battery, plants scanned, infected found and status. Battery drains during
-the tour; at 22% the drone returns to its charging pad, lands, recharges
-and rejoins the tour. Plants are `InstancedMesh`es, pixel ratio is capped
-at 1.75, rendering pauses when the tab is hidden or the scene is
-off-screen, and `prefers-reduced-motion` slows the tour and starts on the
-static top-down view.
-
-## Scan reports
-
-`/reports` turns leaf scans into a report register: summary stat cards,
-per-scan report cards (diagnosis, confidence progress, severity signal,
-verified treatment guidance), a detections-by-diagnosis outbreak chart, a compact
-table, and print-friendly styling (`@media print` hides app chrome).
-Real reports come from this device's queued scans (`localStorage`
-`scanQueue`, written by `/scan`); scans without an accepted diagnosis are
-marked "needs review" and never given invented values. When no real scans
-exist yet, clearly-labelled sample reports demonstrate the layout — sample
-data is badged everywhere and never presented as farmer data. Treatment guidance comes from the verified knowledge base in
-`src/lib/kb.js` (symptoms, prevention, cultural controls, cited sources
-for all 38 classes). Chemical dosage is deliberately not included and
-never guessed — the app directs farmers to the registered product label
-and a local agriculture expert.
-
-## Stack
-
-- Next.js (App Router) + React — full-stack Node.js, deployable on Vercel
-- ONNX Runtime Web — in-browser disease inference, self-hosted WASM
-  (the same WASM backend also powers the server route below)
-- sharp — server-side image decode/resize for the backend route
-- shadcn/ui-style components (`src/components/ui/`: Button, Card, Badge,
-  Progress, Tabs, Dialog, Accordion, Avatar, Separator, Skeleton, Tooltip,
-  Input, Textarea, Select, Switch, Alert) styled with the app's CSS variables in `globals.css`
-  instead of Tailwind + preflight, so the animated design, GSAP/Lenis
-  scroll effects and mouse-glow are untouched
-- Three.js — 3D greenhouse with drone + rover scout simulation
-- GSAP ScrollTrigger + Lenis — scroll-driven animation and smooth scrolling
-- Web Speech API — Urdu/English voice assistant with typed fallback
-- Chatbot (`/api/chat`) — knowledge-base retrieval answers with no API key;
-  optional Groq (`GROQ_API_KEY`) only rephrases KB content, never diagnoses
-- Open-Meteo — live weather (no key) feeding a transparent outbreak-risk
-  score (`src/lib/risk.js`, formula shown in the dashboard)
-- Automation — SSRF-guarded n8n webhook dispatch
-  (`/api/automation/webhook`), email reports via Resend when
-  `RESEND_API_KEY` + `EMAIL_FROM` are configured (otherwise download/mailto,
-  honestly labelled), WhatsApp `wa.me` share link
-- Service worker — offline app shell plus precached model and runtime
-- Supabase Auth + PostgreSQL (`@supabase/supabase-js`,
-  `supabase/schema.sql`): email/password sign-in/sign-up, profiles /
-  fields / scans / scan_treatments / alerts with Row Level Security,
-  and offline scan-queue sync to per-user cloud history.
-  **Code complete, keys pending:** without
-  `NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` the site
-  runs in honest demo mode (on-device queue only, no fake login);
-  adding the keys in Vercel and redeploying activates accounts
-- Planned: Supabase Storage for scan photos, regional outbreak map,
-  expert verification, hands-free WhatsApp Business API alerts
-
-## Pages
-
-- `/` — animated product landing experience with the live scout simulation
-- `/scan` — leaf photo upload, on-device quality checks and disease inference
-- `/scout` — drone + rover scout simulation: 3 camera views, telemetry, live infection map
-- `/reports` — scan report register: diagnosis/confidence/severity cards, outbreak chart, print view
-- `/dashboard` — farmer dashboard: scan history (account + device when
-  signed in), live weather, outbreak risk score and automation centre
-  (webhook / email / WhatsApp)
-- `/auth` — sign in / sign up (Supabase Auth; honest demo-mode notice
-  until Supabase keys are connected)
-
-Environment variables for the optional integrations are listed in
-`.env.example`. No keys are required to run this build;
-`NEXT_PUBLIC_SUPABASE_URL` + `NEXT_PUBLIC_SUPABASE_ANON_KEY` enable
-accounts and PostgreSQL cloud history (run `supabase/schema.sql` in the
-Supabase SQL editor first; `SUPABASE_SERVICE_ROLE_KEY` is a server-only
-secret the app does not need for sign-in/sync), `GROQ_API_KEY`
-(chat rephrasing), `RESEND_API_KEY` + `EMAIL_FROM` (email sending) and a
-public n8n webhook URL (pasted in the dashboard) enable the rest.
+Field validation with real phone photos is pending; PlantVillage accuracy
+does not transfer directly to field conditions. Scout telemetry is
+simulated. Email/WhatsApp automation needs external provider setup for
+hands-free sending. See the AI Lab page for the full model card.

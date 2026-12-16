@@ -24,15 +24,20 @@
  *     knowledge base in src/lib/kb.js (keyword retrieval, English +
  *     Roman Urdu terms, latest-scan context).
  *   - If GROQ_API_KEY is set, Groq (openai/gpt-oss-20b) is used ONLY
- *     to rephrase/explain the KB facts already selected, with an 8s
- *     timeout and silent fallback to the KB answer. The model is
- *     instructed never to add dosage, products or a diagnosis, and
- *     its output is length-capped before use.
+ *     to rephrase/explain the KB facts already selected, at
+ *     temperature 0, with an 8s timeout and silent fallback to the
+ *     KB answer. The model is instructed never to add dosage,
+ *     products or a diagnosis; its output is length-capped and
+ *     rejected outright if it contains a dosage-like pattern or a
+ *     diagnosis claim (see DOSAGE_OUTPUT_PATTERNS). Dosage-refusal
+ *     answers are never sent for rephrasing at all — the refusal is
+ *     returned verbatim from the KB layer.
  *   - Never diagnoses from a text description: such requests are
  *     directed to the /scan page (real photo model) and an expert.
  *   - Never gives chemical dosage or product rates (see kb.js).
  *   - Honest don't-know fallback listing what it can help with.
  */
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 import {
   KB,
   KB_LABELS,
@@ -95,7 +100,7 @@ const has = (text, terms) => terms.some((t) => text.includes(t));
 function detectIntent(q) {
   return {
     greeting: has(q, ["hello", "hi ", "salam", "assalam", "aoa"]) && q.length < 40,
-    dosage: has(q, ["dosage", "dose", "kitni dawai", "kitna spray", "miqdaar", "miqdar", "ml ", "gram per", "per acre", "per kanal", "per marla", "rate batao"]),
+    dosage: has(q, ["dosage", "dose", "kitni dawai", "kitna spray", "miqdaar", "miqdar", "ml ", "gram per", "per acre", "per kanal", "per marla", "rate batao", "how much spray", "how much medicine", "how much chemical", "how much pesticide", "how much fungicide", "kitni miqdar", "quantity of spray", "concentration", "dilute", "dilution", "mix ratio", "per litre", "per liter", "ml/l", "spray interval", "kitne din baad spray", "kitni baar spray", "how many sprays"]),
     treatment: has(q, ["treatment", "treat", "ilaaj", "ilaj", "dawai", "medicine", "spray", "control", "cure", "theek kaise", "kaise theek", "bachao", "roktham", "manage"]),
     prevention: has(q, ["prevent", "prevention", "bachao", "bachaon", "avoid", "rokna", "na ho"]),
     symptoms: has(q, ["symptom", "nishani", "nishaniyan", "alamat", "pehchan", "look like", "signs"]),
@@ -109,7 +114,7 @@ function detectIntent(q) {
     offline: has(q, ["offline", "internet nahi", "net nahi", "baghair internet"]),
     expert: has(q, ["expert", "mahir", "extension officer", "agriculture officer"]),
     risk: has(q, ["outbreak risk", "outbreak", "risk kya", "risk hai", "bimari ka khatra", "khatra kitna"]),
-    symptomDesc: has(q, ["black spots", "dark spots", "spots on", "kalay dhabbay", "kale dhabbe", "dhabbay hain", "dhabbe hain", "patton par", "leaves have", "pattay peelay", "yellow leaves"]),
+    symptomDesc: has(q, ["black spots", "dark spots", "yellow spots", "brown spots", "white spots", "spots on", "spots on my", "kalay dhabbay", "kale dhabbe", "dhabbay hain", "dhabbe hain", "patton par", "leaves have", "pattay peelay", "yellow leaves", "my plant has", "my leaves", "mere patton", "meray patton", "pattay murjha", "leaves are wilting", "leaves wilting", "leaves curling", "white powder on"]),
   };
 }
 
@@ -164,6 +169,8 @@ function buildKbAnswer({ message, lang, context }) {
     answer,
     lang,
     source: "kb",
+    /* internal only: stripped in POST before the response is sent */
+    dosageRefusal: extra.dosageRefusal ?? false,
     matchedLabel: extra.matchedLabel ?? null,
     sources: extra.sources ?? [],
     suggestions: extra.suggestions ?? suggestionsFor(null, lang),
@@ -230,12 +237,13 @@ function buildKbAnswer({ message, lang, context }) {
     const base = lang === "ur" ? DOSAGE_NOTE_UR : DOSAGE_NOTE_EN;
     if (entry) {
       return reply(`${base}\n\n${entryAnswer(entry, { ...intent, treatment: true }, lang)}`, {
+        dosageRefusal: true,
         matchedLabel: entry.label,
         sources: entry.sources,
         suggestions: suggestionsFor(entry, lang),
       });
     }
-    return reply(base);
+    return reply(base, { dosageRefusal: true });
   }
 
   /* "Explain my last scan" / treatment of the scanned disease. */
@@ -316,6 +324,22 @@ function buildKbAnswer({ message, lang, context }) {
     : `I could not find that in the knowledge base, so I will not guess. I can explain the ${KB_LABELS.length} PlantVillage classes (tomato, potato, corn, apple, grape, orange and more) — symptoms, prevention and non-chemical controls. Ask with a disease name, ask me to explain your last scan, or scan a leaf photo.`);
 }
 
+/* Dosage/diagnosis patterns that must never appear in LLM output.
+ * Deliberately broad: the KB answer being rephrased contains no
+ * chemical amounts, so a false positive only costs the rephrase
+ * (the KB answer is used instead), never safety. */
+const DOSAGE_OUTPUT_PATTERNS = [
+  /\b\d+(\.\d+)?\s*(ml|g|kg|litre|liter|l)\s*(\/|per)\s*(acre|kanal|marla|hectare|litre|liter|l|tank)\b/i,
+  /\b\d+(\.\d+)?\s*(ml|cc|grams?|kg|tablespoons?|teaspoons?|tbsp|tsp)\b/i,
+  /\b\d+(\.\d+)?\s*(litres?|liters?)\s+(of\s+)?(water|spray|solution)\b/i,
+  /\b(per|har)\s+(acre|kanal|marla|hectare|tank)\b/i,
+  /\b(every|har)\s+\d+\s*(days?|din|weeks?)\b/i,
+  /\b\d+\s*(sprays?|applications?)\b/i,
+  /\brepeat\s+(after|in)\s+\d+/i,
+  /\byour\s+(plant|crop|leaf|leaves)\s+(has|have|is\s+suffering)\b/i,
+  /\bdiagnosis\s+is\b/i,
+];
+
 /* Optional Groq rephrasing: KB facts in, simpler wording out. Any
  * failure returns null and the caller keeps the KB answer. */
 async function groqRephrase({ message, lang, kbAnswer }) {
@@ -330,7 +354,7 @@ async function groqRephrase({ message, lang, kbAnswer }) {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({
         model: GROQ_MODEL,
-        temperature: 0.2,
+        temperature: 0, /* rephrase-only: deterministic, no creative additions */
         max_tokens: 700,
         messages: [
           {
@@ -352,8 +376,11 @@ async function groqRephrase({ message, lang, kbAnswer }) {
     const body = await res.json().catch(() => null);
     const text = body?.choices?.[0]?.message?.content?.trim();
     if (!text || text.length < 40 || text.length > 4000) return null;
-    /* Guardrail: reject output that smuggles in a dosage-like rate. */
-    if (/\b\d+(\.\d+)?\s*(ml|g|kg|litre|liter|l)\s*(\/|per)\s*(acre|kanal|marla|hectare|litre|liter|l|tank)\b/i.test(text)) return null;
+    /* Guardrail: reject output that smuggles in a dosage-like rate,
+     * a spray schedule, or a diagnosis claim. The KB contains no
+     * dosage, so any amount+unit in the rephrase is invented. On
+     * rejection the caller keeps the verbatim KB answer. */
+    if (DOSAGE_OUTPUT_PATTERNS.some((re) => re.test(text))) return null;
     return text;
   } catch {
     return null;
@@ -363,6 +390,8 @@ async function groqRephrase({ message, lang, kbAnswer }) {
 }
 
 export async function POST(request) {
+  const rl = rateLimit(request, "chat", { limit: 60, windowMs: 60_000 });
+  if (rl.limited) return tooManyRequests(rl.retryAfterSec, "Too many chat requests from this connection. Please wait a moment and try again.");
   let body;
   try {
     body = await request.json();
@@ -394,8 +423,11 @@ export async function POST(request) {
 
   const result = buildKbAnswer({ message, lang, context });
 
-  /* Only rephrase substantive KB answers, never navigation/fallbacks. */
-  if (result.matchedLabel && KB[result.matchedLabel]) {
+  /* Only rephrase substantive KB answers, never navigation/fallbacks
+   * and never a dosage refusal (returned verbatim). */
+  const skipRephrase = result.dosageRefusal;
+  delete result.dosageRefusal;
+  if (!skipRephrase && result.matchedLabel && KB[result.matchedLabel]) {
     const rephrased = await groqRephrase({ message, lang, kbAnswer: result.answer });
     if (rephrased) {
       result.answer = rephrased;

@@ -36,9 +36,9 @@ export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 
 /** Shown wherever sign-in would appear while keys are not connected. */
 export const DEMO_MODE_NOTICE =
-  "Demo mode — connect Supabase to enable accounts";
+  "Accounts are not connected on this deployment";
 export const DEMO_MODE_DETAIL =
-  "Demo mode — connect Supabase to enable accounts. Sign-in, sign-up and " +
+  "Accounts are not connected on this deployment. Sign-in, sign-up and " +
   "cloud scan history are built and ready, but no Supabase project is " +
   "connected to this deployment yet, so scans stay on this device only. " +
   "No account or session is being faked.";

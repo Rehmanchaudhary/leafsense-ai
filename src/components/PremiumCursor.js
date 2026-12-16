@@ -40,18 +40,41 @@ export default function PremiumCursor() {
     let rx = -100, ry = -100;       // ring position (slow lerp)
     let scale = 1, targetScale = 1; // ring scale
     let raf = 0, running = false, seen = false;
+    let snapX = null, snapY = null; // magnetic snap toward labelled CTAs
+    let lastTrail = 0, trailFlip = false;
+    /* Leaf-sparkle trail: pooled spans, WAAPI fade, transform/opacity only. */
+    const trailPool = Array.from({ length: 16 }, () => {
+      const el = document.createElement("span");
+      el.className = "cursor-trail";
+      el.style.opacity = "0";
+      document.body.appendChild(el);
+      return el;
+    });
+    let trailIdx = 0;
+    const spawnTrail = (x, y) => {
+      const el = trailPool[trailIdx++ % trailPool.length];
+      trailFlip = !trailFlip;
+      el.className = "cursor-trail" + (trailFlip ? " cyan" : "");
+      el.getAnimations().forEach((a) => a.cancel());
+      el.animate([
+        { transform: `translate3d(${x}px,${y}px,0) translate(-50%,-50%) rotate(0deg) scale(1)`, opacity: 0.95 },
+        { transform: `translate3d(${x + (trailFlip ? 7 : -7)}px,${y + 16}px,0) translate(-50%,-50%) rotate(${trailFlip ? 130 : -130}deg) scale(0.15)`, opacity: 0 },
+      ], { duration: 620, easing: "cubic-bezier(.2,.8,.3,1)" });
+    };
 
     const loop = () => {
       dx += (tx - dx) * 0.42;
       dy += (ty - dy) * 0.42;
-      rx += (tx - rx) * 0.16;
-      ry += (ty - ry) * 0.16;
+      const gx = snapX === null ? tx : tx * 0.45 + snapX * 0.55;
+      const gy = snapY === null ? ty : ty * 0.45 + snapY * 0.55;
+      rx += (gx - rx) * 0.16;
+      ry += (gy - ry) * 0.16;
       scale += (targetScale - scale) * 0.18;
       dot.style.transform = `translate3d(${dx}px, ${dy}px, 0) translate(-50%, -50%)`;
       ring.style.transform =
         `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%) scale(${scale.toFixed(3)})`;
       const settled =
-        Math.abs(tx - rx) < 0.3 && Math.abs(ty - ry) < 0.3 &&
+        Math.abs(gx - rx) < 0.3 && Math.abs(gy - ry) < 0.3 &&
         Math.abs(targetScale - scale) < 0.005;
       if (!settled) {
         raf = requestAnimationFrame(loop);
@@ -90,6 +113,14 @@ export default function PremiumCursor() {
       const hit = el.closest?.(INTERACTIVE);
       const labelled = el.closest?.("[data-cursor-label]");
       targetScale = labelled ? 2.1 : hit ? 1.55 : 1;
+      if (labelled) {
+        const r = labelled.getBoundingClientRect();
+        snapX = r.left + r.width / 2; snapY = r.top + r.height / 2;
+      } else { snapX = null; snapY = null; }
+      const now = performance.now();
+      if (now - lastTrail > 42 && Math.hypot(e.movementX || 0, e.movementY || 0) > 2) {
+        lastTrail = now; spawnTrail(tx, ty);
+      }
       const text = labelled?.getAttribute("data-cursor-label") || "";
       if (label.textContent !== text) label.textContent = text;
       ring.classList.toggle("cursor-ring-labelled", Boolean(text));
@@ -137,12 +168,14 @@ export default function PremiumCursor() {
       document.removeEventListener("visibilitychange", onVisibility);
       cancelAnimationFrame(raf);
       document.querySelectorAll(".cursor-ripple").forEach((r) => r.remove());
+      trailPool.forEach((el) => el.remove());
     };
   }, []);
 
   return (
     <>
       <div ref={ringRef} className="cursor-ring" aria-hidden="true">
+        <span className="cursor-ring-spin" />
         <span ref={labelRef} className="cursor-ring-label" />
       </div>
       <div ref={dotRef} className="cursor-dot" aria-hidden="true" />

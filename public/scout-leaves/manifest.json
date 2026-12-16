@@ -1,0 +1,74 @@
+[
+ {
+  "file": "leaf-09.jpg",
+  "trueLabel": "Tomato___Late_blight",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-08.jpg",
+  "trueLabel": "Tomato___Early_blight",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-07.jpg",
+  "trueLabel": "Tomato___Bacterial_spot",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-06.jpg",
+  "trueLabel": "Potato___Late_blight",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-05.jpg",
+  "trueLabel": "Potato___Early_blight",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-01.jpg",
+  "trueLabel": "Corn_(maize)___Common_rust_",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-02.jpg",
+  "trueLabel": "Corn_(maize)___Northern_Leaf_Blight",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-04.jpg",
+  "trueLabel": "Pepper,_bell___Bacterial_spot",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-03.jpg",
+  "trueLabel": "Grape___Black_rot",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-11.jpg",
+  "trueLabel": "Tomato___Septoria_leaf_spot",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-10.jpg",
+  "trueLabel": "Tomato___Leaf_Mold",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ },
+ {
+  "file": "leaf-12.jpg",
+  "trueLabel": "Tomato___Target_Spot",
+  "split": "test",
+  "source": "PlantVillage held-out test image (CC0-1.0)"
+ }
+]

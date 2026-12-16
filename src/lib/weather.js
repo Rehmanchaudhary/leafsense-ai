@@ -22,6 +22,10 @@
 export const LOCATIONS = [
   { id: "lahore", name: "Lahore", lat: 31.5497, lon: 74.3436 },
   { id: "gujranwala", name: "Gujranwala", lat: 32.1877, lon: 74.1945 },
+  { id: "faisalabad", name: "Faisalabad", lat: 31.4504, lon: 73.135 },
+  { id: "multan", name: "Multan", lat: 30.1575, lon: 71.5249 },
+  { id: "sahiwal", name: "Sahiwal", lat: 30.6682, lon: 73.1114 },
+  { id: "bahawalpur", name: "Bahawalpur", lat: 29.3544, lon: 71.6911 },
 ];
 
 const CACHE_PREFIX = "weatherCache:v1:";

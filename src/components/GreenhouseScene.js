@@ -1,6 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import * as THREE from "three";
+import { runInference } from "@/lib/inference";
+import { fetchWeather, LOCATIONS } from "@/lib/weather";
+import { computeRisk } from "@/lib/risk";
+import { queueScan, readScanQueue } from "@/lib/scans";
 
 /* Simulated greenhouse with TWO scouts sharing one infection state:
  *  - a ground rover patrolling serpentine routes between rows, and
@@ -25,11 +30,19 @@ import * as THREE from "three";
  * the static top-down view, and everything is disposed on unmount. */
 
 const COLS = 10, ROWS = 6;
-const INFECTED = new Set([7, 18, 23, 34, 41, 52]);
+const INITIAL_INFECTED = [7, 18, 23, 34, 41, 52];
+const SPREAD_POOL = [12, 29, 38, 47, 55, 3];
+/* Each flagged/spread plant carries a real PlantVillage held-out test
+ * leaf image (public/scout-leaves/, CC0-1.0). Plant positions are
+ * simulated; the capture + ONNX classification are real. */
+const LEAF_CELLS = [...INITIAL_INFECTED, ...SPREAD_POOL];
+const LEAF_TRUE = ["Corn — Common rust","Corn — Northern Leaf Blight","Grape — Black rot","Pepper bell — Bacterial spot","Potato — Early blight","Potato — Late blight","Tomato — Bacterial spot","Tomato — Early blight","Tomato — Late blight","Tomato — Leaf Mold","Tomato — Septoria leaf spot","Tomato — Target Spot"];
+const leafForCell = (idx) => { const i = LEAF_CELLS.indexOf(idx); return i < 0 ? null : { src: `/scout-leaves/leaf-${String(i + 1).padStart(2, "0")}.jpg`, trueLabel: LEAF_TRUE[i] }; };
+const STATES = ["Survey", "Inspect", "Return", "Charge", "Resume"];
 const VIEWS = [
-  { id: "rover", key: "1", label: "🤖 Rover view" },
-  { id: "drone", key: "2", label: "🚁 Drone aerial" },
-  { id: "top", key: "3", label: "🗺️ Top-down map" },
+  { id: "rover", key: "1", label: "Rover view" },
+  { id: "drone", key: "2", label: "Drone aerial" },
+  { id: "top", key: "3", label: "Top-down map" },
 ];
 const VIEW_NAMES = { rover: "Rover view", drone: "Drone aerial view", top: "Top-down map view" };
 
@@ -42,7 +55,7 @@ const lerpAngle = (a, b, t) => {
 };
 const smooth = (t) => t * t * (3 - 2 * t);
 
-export default function GreenhouseScene({ height = 460 }) {
+export default function GreenhouseScene({ height = 460, manualControl = false, full = false }) {
   const mountRef = useRef(null);
   const viewRef = useRef("drone");
   const [view, setViewState] = useState(() =>
@@ -54,7 +67,123 @@ export default function GreenhouseScene({ height = 460 }) {
   const [hud, setHud] = useState({
     scanned: 0, flagged: 0, roverCell: 0, droneCell: 0, flaggedCells: [],
     altitude: 0, speed: 0, battery: 100, status: "Aerial scan tour", lastFlagBy: null,
+    roverSpeed: 0, nearFlag: false, mission: 0, coverage: 0, stateLabel: "Survey", infectedTotal: INITIAL_INFECTED.length,
   });
+  const [mode, setModeState] = useState("autonomous"); // "autonomous" | "manual"
+  const modeRef = useRef("autonomous");
+  const [driveSpeed, setDriveSpeedState] = useState(1);
+  const driveSpeedRef = useRef(1);
+  const keysRef = useRef(new Set());
+  const joyRef = useRef({ x: 0, y: 0 }); // on-screen joystick: y fwd, x turn
+  const setMode = (m) => {
+    modeRef.current = m; setModeState(m); keysRef.current.clear(); joyRef.current = { x: 0, y: 0 };
+    if (m === "manual") setView("rover");
+  };
+  const setDriveSpeed = (v) => { driveSpeedRef.current = v; setDriveSpeedState(v); };
+  const [session, setSession] = useState(0);
+  const [playing, setPlayingState] = useState(true); const playingRef = useRef(true);
+  const [simSpeed, setSimSpeedState] = useState(1); const simSpeedRef = useRef(1);
+  const [droneOn, setDroneOnState] = useState(true); const droneOnRef = useRef(true);
+  const [roverOn, setRoverOnState] = useState(true); const roverOnRef = useRef(true);
+  const [lowQ, setLowQState] = useState(false);
+  const [sceneReady, setSceneReady] = useState(false);
+  const [webglError, setWebglError] = useState(false);
+  const [detections, setDetections] = useState([]);
+  const [capture, setCapture] = useState(null);
+  const [report, setReport] = useState(null);
+  const [savedNote, setSavedNote] = useState("");
+  const [weatherRisk, setWeatherRisk] = useState(null);
+  const riskRef = useRef(null);
+  const focusRef = useRef(null);
+  const apiRef = useRef(null);
+  const capturedRef = useRef(new Set());
+  const captureChainRef = useRef(Promise.resolve());
+  const setPlaying = (v) => { playingRef.current = v; setPlayingState(v); };
+  const setSimSpeed = (v) => { simSpeedRef.current = v; setSimSpeedState(v); };
+  const setDroneOn = (v) => { droneOnRef.current = v; setDroneOnState(v); };
+  const setRoverOn = (v) => { roverOnRef.current = v; setRoverOnState(v); };
+  const setLowQ = (v) => { setLowQState(v); apiRef.current?.setQuality(v); };
+
+  /* Real capture: run the same on-device ONNX model as Leaf Scan on the
+   * flagged plant's bundled PlantVillage test leaf image. */
+  const handleCapture = useCallback((idx, by) => {
+    if (!full || capturedRef.current.has(idx)) return;
+    capturedRef.current.add(idx);
+    const leaf = leafForCell(idx);
+    if (!leaf) return;
+    const row = Math.floor(idx / COLS) + 1;
+    captureChainRef.current = captureChainRef.current.then(async () => {
+      setCapture({ ...leaf, by, row, cell: idx, state: "running" });
+      try {
+        const img = new Image();
+        img.src = leaf.src;
+        await img.decode();
+        const { top5, ood, metadata } = await runInference(img);
+        const top = top5[0];
+        const accepted = top.confidence >= metadata.threshold && !ood.uncertain;
+        const entry = {
+          id: `${idx}-${Date.now()}`, cell: idx, by, row, at: new Date().toISOString(),
+          img: leaf.src, trueLabel: leaf.trueLabel, label: top.label,
+          confidence: top.confidence, accepted,
+        };
+        setCapture({ ...entry, state: "done" });
+        setDetections((d) => [entry, ...d]);
+      } catch (err) {
+        setCapture({ ...leaf, by, row, cell: idx, state: "error", error: err?.message || "Model unavailable" });
+      }
+    });
+  }, [full]);
+  const captureRef = useRef(handleCapture);
+  useEffect(() => { captureRef.current = handleCapture; }, [handleCapture]);
+
+  useEffect(() => {
+    if (!full) return;
+    let alive = true;
+    fetchWeather(LOCATIONS[0])
+      .then((w) => {
+        const risk = computeRisk({ weather: w, scans: readScanQueue() });
+        if (!alive) return;
+        riskRef.current = risk.score;
+        setWeatherRisk({ score: risk.score, band: risk.band, place: LOCATIONS[0].name, stale: !!w.stale });
+      })
+      .catch(() => { if (alive) setWeatherRisk({ score: null, band: "unavailable", place: LOCATIONS[0].name }); });
+    return () => { alive = false; };
+  }, [full]);
+
+  const resetMission = () => {
+    capturedRef.current = new Set();
+    setDetections([]); setCapture(null); setReport(null); setSavedNote("");
+    focusRef.current = null; setPlaying(true); setSession((n) => n + 1);
+  };
+  const buildReport = () => {
+    const rows = [...new Set(detections.map((d) => d.row))].sort((a, b) => a - b);
+    const r = {
+      at: new Date().toISOString(), flagged: hud.flagged, scanned: hud.scanned,
+      coverage: Math.round((hud.scanned / (COLS * ROWS)) * 100), rows,
+      detections: detections.map((d) => ({ by: d.by, row: d.row, label: d.label, confidence: d.confidence, accepted: d.accepted })),
+      action: hud.flagged ? "Isolate flagged rows, rescan with Leaf Scan close-up, follow KB treatment guidance; confirm with an agriculture expert." : "No flagged plants yet — complete the survey, then rescan.",
+    };
+    setReport(r); return r;
+  };
+  const saveReport = () => {
+    const r = report || buildReport();
+    try {
+      const prev = JSON.parse(localStorage.getItem("scoutReports") || "[]");
+      localStorage.setItem("scoutReports", JSON.stringify([r, ...prev].slice(0, 20)));
+    } catch {}
+    detections.forEach((d) => queueScan({
+      name: `Scout capture · Row ${d.row} (simulated plant, real model)`,
+      at: d.at, queuedAt: d.at, source: "scout-simulation",
+      diagnosis: d.accepted ? { label: d.label, confidence: d.confidence } : null,
+      status: d.accepted ? "diagnosed" : "needs-review",
+    }));
+    setSavedNote("Scout report + captures saved to Reports on this device.");
+  };
+  const sendAutomation = () => {
+    const r = report || buildReport();
+    try { localStorage.setItem("scoutAlertPrefill", JSON.stringify(r)); } catch {}
+    setSavedNote("Scout report prepared for the Automation Centre — opening dashboard…");
+  };
 
   const setView = (v) => { viewRef.current = v; setViewState(v); };
   useEffect(() => { viewRef.current = view; }, [view]);
@@ -70,9 +199,23 @@ export default function GreenhouseScene({ height = 460 }) {
     scene.background = new THREE.Color(0x07170d);
     scene.fog = new THREE.Fog(0x07170d, 24, 48);
     const camera = new THREE.PerspectiveCamera(46, W / H, 0.1, 120);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    } catch {
+      setWebglError(true);
+      return;
+    }
+    setWebglError(false); setSceneReady(false);
+    apiRef.current = {
+      setQuality(low) {
+        renderer.setPixelRatio(low ? 0.75 : Math.min(window.devicePixelRatio || 1, 1.25));
+        renderer.shadowMap.enabled = !low;
+        scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+      },
+    };
     renderer.setSize(W, H);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.touchAction = "pan-y";
@@ -226,6 +369,9 @@ export default function GreenhouseScene({ height = 460 }) {
     });
 
     /* ---------- shared scout state (single source of truth) ---------- */
+    const infected = new Set(INITIAL_INFECTED);
+    const spreadQueue = [...SPREAD_POOL];
+    let nextSpreadAt = 40;
     const scannedCells = new Set();
     const flaggedCells = new Set();
     let lastFlagBy = null;
@@ -236,12 +382,13 @@ export default function GreenhouseScene({ height = 460 }) {
       for (let b = 0; b < BLOBS_PER; b++) blobMesh.setColorAt(idx * BLOBS_PER + b, sickColor);
       if (blobMesh.instanceColor) blobMesh.instanceColor.needsUpdate = true;
       markers[idx].group.visible = true;
+      captureRef.current?.(idx, by);
     };
     const scanAt = (x, z, radius, by) => {
       for (const p of plantPos) {
         if (Math.hypot(p.x - x, p.z - z) < radius) {
           scannedCells.add(p.idx);
-          if (INFECTED.has(p.idx)) flagPlant(p.idx, by);
+          if (infected.has(p.idx)) flagPlant(p.idx, by);
         }
       }
     };
@@ -457,14 +604,23 @@ export default function GreenhouseScene({ height = 460 }) {
     el.addEventListener("dblclick", onDblClick);
 
     let sceneVisible = true;
+    const DRIVE_KEYS = ["w","a","s","d","arrowup","arrowdown","arrowleft","arrowright"];
     const onKey = (e) => {
       if (!sceneVisible || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (manualControl && modeRef.current === "manual" && DRIVE_KEYS.includes(k)) {
+        e.preventDefault(); keysRef.current.add(k); return;
+      }
       const found = VIEWS.find((v) => v.key === e.key);
       if (found) setView(found.id);
     };
+    const onKeyUp = (e) => keysRef.current.delete(e.key.toLowerCase());
+    const onBlur = () => keysRef.current.clear();
     window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
 
     /* ---------- simulation state ---------- */
     const clock = new THREE.Clock();
@@ -477,6 +633,8 @@ export default function GreenhouseScene({ height = 460 }) {
     const dronePos = droneCurve.getPointAt(droneU);
     const prevDronePos = dronePos.clone();
     const roverPos = new THREE.Vector3(), roverTan = new THREE.Vector3(1, 0, 0);
+    const manualPos = new THREE.Vector3(-8.2, 0, -4.2);
+    let manualHeading = 0, manualVel = 0, wasManual = false, nearFlag = false;
     const droneTan = new THREE.Vector3(1, 0, 0);
     const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
     const camTarget = new THREE.Vector3(0, 1, 0);
@@ -505,23 +663,58 @@ export default function GreenhouseScene({ height = 460 }) {
 
     const animate = () => {
       raf = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      if (dt <= 0) return;
+      const dtRaw = Math.min(clock.getDelta(), 0.05);
+      const dt = playingRef.current ? dtRaw * simSpeedRef.current : 0;
+      if (dt <= 0) { renderer.render(scene, camera); return; }
       simTime += dt;
       const t = simTime;
 
-      /* --- rover --- */
-      roverU = (roverU + dt * 0.02 * speedFactor) % 1;
-      roverCurve.getPointAt(roverU, roverPos);
-      roverCurve.getTangentAt(roverU, roverTan);
-      rover.position.set(roverPos.x, Math.sin(t * 9) * 0.012, roverPos.z);
-      rover.rotation.y = Math.atan2(-roverTan.z, roverTan.x);
-      wheels.forEach((w) => { w.rotation.y += dt * 5.5 * speedFactor; });
+      /* --- rover: autonomous patrol OR user manual drive --- */
+      const manual = manualControl && modeRef.current === "manual";
+      if (manual && !wasManual) {
+        manualPos.set(roverPos.x, 0, roverPos.z);
+        manualHeading = Math.atan2(-roverTan.z, roverTan.x); manualVel = 0;
+      }
+      wasManual = manual;
+      if (manual) {
+        const keys = keysRef.current, joy = joyRef.current;
+        const fwd = ((keys.has("w") || keys.has("arrowup")) ? 1 : 0)
+          - ((keys.has("s") || keys.has("arrowdown")) ? 1 : 0) + joy.y;
+        const turn = ((keys.has("a") || keys.has("arrowleft")) ? 1 : 0)
+          - ((keys.has("d") || keys.has("arrowright")) ? 1 : 0) - joy.x;
+        const maxSpeed = 2.6 * driveSpeedRef.current;
+        manualVel += (clamp(fwd, -1, 1) * maxSpeed - manualVel) * (1 - Math.exp(-dt * 5));
+        if (Math.abs(manualVel) < 0.01 && !fwd) manualVel = 0;
+        manualHeading += clamp(turn, -1, 1) * dt * 1.7 * (manualVel < -0.05 ? -1 : 1);
+        const nx = clamp(manualPos.x + Math.cos(manualHeading) * manualVel * dt, -9.3, 9.3);
+        const nz = clamp(manualPos.z - Math.sin(manualHeading) * manualVel * dt, -6.9, 6.9);
+        // Plant-bed collision: beds span x[-7.9,7.9] at each row z; keep rover in lanes.
+        const inBed = (x, z) => Math.abs(x) < 8.15 && plantPos.some((pp) => Math.abs(z - pp.z) < 0.82);
+        if (!inBed(nx, nz)) manualPos.set(nx, 0, nz);
+        else if (!inBed(nx, manualPos.z)) manualPos.x = nx;
+        else if (!inBed(manualPos.x, nz)) manualPos.z = nz;
+        else manualVel *= 0.4;
+        roverPos.copy(manualPos);
+        roverTan.set(Math.cos(manualHeading), 0, -Math.sin(manualHeading));
+        rover.position.set(roverPos.x, Math.abs(manualVel) > 0.05 ? Math.sin(t * 9) * 0.012 : 0, roverPos.z);
+        rover.rotation.y = manualHeading;
+        wheels.forEach((w) => { w.rotation.y += manualVel * dt * 4.2; });
+        nearFlag = plantPos.some((pp) => infected.has(pp.idx) && Math.hypot(pp.x - roverPos.x, pp.z - roverPos.z) < 2.3);
+      } else {
+        roverU = (roverU + dt * 0.02 * speedFactor) % 1;
+        roverCurve.getPointAt(roverU, roverPos);
+        roverCurve.getTangentAt(roverU, roverTan);
+        rover.position.set(roverPos.x, Math.sin(t * 9) * 0.012, roverPos.z);
+        rover.rotation.y = Math.atan2(-roverTan.z, roverTan.x);
+        wheels.forEach((w) => { w.rotation.y += dt * 5.5 * speedFactor; });
+        nearFlag = false;
+      }
       head.rotation.y = Math.sin(t * 1.6) * 0.55;
       roverCone.material.opacity = 0.11 + Math.sin(t * 5) * 0.06;
       beacon.material.emissiveIntensity = 1.4 + Math.sin(t * 6) * 1.2;
       glow.position.set(roverPos.x, 1.8, roverPos.z);
-      scanAt(roverPos.x, roverPos.z, 2.1, "rover");
+      rover.visible = roverOnRef.current;
+      if (roverOnRef.current) scanAt(roverPos.x, roverPos.z, 2.1, "rover");
 
       /* --- drone flight state machine --- */
       phaseT += dt;
@@ -634,7 +827,18 @@ export default function GreenhouseScene({ height = 460 }) {
       sweepBar.position.set(dronePos.x, 0.26, dronePos.z);
       sweepBar.rotation.y = t * (reduced ? 0.6 : 2.4);
       sweepBar.material.opacity = 0.75 * scanFade;
-      if (scanning) scanAt(dronePos.x, dronePos.z, CONE_RADIUS + 0.25, "drone");
+      drone.visible = droneOnRef.current;
+      if (!droneOnRef.current) { scanCone.visible = scanBeam.visible = footprint.visible = footprintRing.visible = cellHighlight.visible = sweepBar.visible = false; }
+      if (scanning && droneOnRef.current) scanAt(dronePos.x, dronePos.z, CONE_RADIUS + 0.25, "drone");
+      /* Weather-driven simulated spread: live outbreak-risk score sets pace */
+      if (full && spreadQueue.length && t > nextSpreadAt) {
+        const risk = riskRef.current;
+        const interval = risk == null ? 60 : risk >= 70 ? 18 : risk >= 40 ? 35 : 60;
+        nextSpreadAt = t + interval;
+        const idx = spreadQueue.shift();
+        infected.add(idx);
+        if (scannedCells.has(idx)) flagPlant(idx, "spread");
+      }
 
       /* plants sway + flagged markers pulse */
       for (let i = 0; i < blobs.length; i++) {
@@ -676,6 +880,10 @@ export default function GreenhouseScene({ height = 460 }) {
         tmpA.set(Math.sin(orbitYaw) * dist, 18.5, Math.cos(orbitYaw) * dist);
         tmpB.set(0, 0, 0);
       }
+      if (focusRef.current && t < focusRef.current.until) {
+        tmpA.set(focusRef.current.x, 7.5, focusRef.current.z + 4.5);
+        tmpB.set(focusRef.current.x, 0.8, focusRef.current.z);
+      }
       const camK = 1 - Math.exp(-dt * (reduced ? 1.1 : 2.3));
       const tgtK = 1 - Math.exp(-dt * (reduced ? 1.4 : 3.2));
       camera.position.lerp(tmpA, camK);
@@ -695,8 +903,14 @@ export default function GreenhouseScene({ height = 460 }) {
           altitude: dronePos.y,
           speed: speedSmooth,
           battery: Math.round(battery),
-          status,
+          status: manual ? (nearFlag ? "Manual drive — flagged plant nearby (simulated)" : "Manual drive — you control the rover") : status,
           lastFlagBy,
+          roverSpeed: manual ? Math.abs(manualVel) : 0,
+          nearFlag,
+          mission: Math.floor(t),
+          coverage: Math.round((scannedCells.size / (COLS * ROWS)) * 100),
+          infectedTotal: infected.size,
+          stateLabel: phase === "tour" ? (nearFlag ? "Inspect" : "Survey") : phase === "return" || phase === "land" ? "Return" : phase === "charge" ? "Charge" : "Resume",
         });
       }
       renderer.render(scene, camera);
@@ -724,6 +938,7 @@ export default function GreenhouseScene({ height = 460 }) {
     const onVisibility = () => updateRunning();
     document.addEventListener("visibilitychange", onVisibility);
     start();
+    setSceneReady(true);
 
     const ro = new ResizeObserver(() => {
       const w = mount.clientWidth;
@@ -740,6 +955,8 @@ export default function GreenhouseScene({ height = 460 }) {
       ro.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
       el.removeEventListener("pointerdown", onPointerDown);
       el.removeEventListener("pointermove", onPointerMove);
       el.removeEventListener("pointerup", onPointerUp);
@@ -753,28 +970,46 @@ export default function GreenhouseScene({ height = 460 }) {
       renderer.dispose();
       if (el.parentNode === mount) mount.removeChild(el);
     };
-  }, [height]);
+  }, [height, manualControl, session, full]);
 
   const batteryLow = hud.battery <= 25;
+  const holdProps = (x, y) => ({
+    onPointerDown: (e) => { e.preventDefault(); joyRef.current = { x, y }; },
+    onPointerUp: () => { joyRef.current = { x: 0, y: 0 }; },
+    onPointerLeave: () => { joyRef.current = { x: 0, y: 0 }; },
+    onPointerCancel: () => { joyRef.current = { x: 0, y: 0 }; },
+    onContextMenu: (e) => e.preventDefault(),
+  });
 
+  const fmtTime = (sec) => `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+  if (webglError) {
+    return (
+      <div className="scene-card scene-fallback" role="alert">
+        <h3>3D scout could not start on this device</h3>
+        <p>WebGL is unavailable or blocked in this browser, so the simulated greenhouse cannot render. The real leaf scan and AI Lab still work — try Leaf Scan, or open this page in Chrome with hardware acceleration on.</p>
+        <Link href="/scan" className="chip">Open Leaf Scan</Link>
+      </div>
+    );
+  }
   return (
+    <>
     <div className="scene-card">
       <div className="scene-hud">
-        <span className="chip">🚁🤖 Drone + rover · <b>simulation</b></span>
-        <span className="chip warn">Flagged plants <b>{hud.flagged}/{INFECTED.size}</b></span>
+        <span className="chip">Drone + rover · <b>{manualControl && mode === "manual" ? "manual rover · simulation" : "scripted simulation"}</b></span>
+        <span className="chip warn">Flagged plants <b>{hud.flagged}/{hud.infectedTotal}</b></span>
         {hud.lastFlagBy && (
-          <span className="chip">Last found by <b>{hud.lastFlagBy === "drone" ? "🚁 drone" : "🤖 rover"}</b></span>
+          <span className="chip">Last found by <b>{hud.lastFlagBy === "drone" ? "drone" : "rover"}</b></span>
         )}
       </div>
 
       <div className="scene-telemetry" aria-label="Drone telemetry (simulation)">
-        <div className="telemetry-title">🚁 Drone telemetry · Simulation</div>
+        <div className="telemetry-title">Drone telemetry · Simulated</div>
         <div className="telemetry-grid">
           <span>View</span><b>{VIEW_NAMES[view]}</b>
           <span>Altitude</span><b>{hud.altitude.toFixed(1)} m</b>
           <span>Speed</span><b>{hud.speed.toFixed(1)} m/s</b>
           <span>Plants scanned</span><b>{hud.scanned}/{COLS * ROWS}</b>
-          <span>Infected found</span><b>{hud.flagged}/{INFECTED.size}</b>
+          <span>Infected found</span><b>{hud.flagged}/{hud.infectedTotal}</b>
           <span>Status</span><b>{hud.status}</b>
         </div>
         <div className="telemetry-battery">
@@ -787,9 +1022,59 @@ export default function GreenhouseScene({ height = 460 }) {
       </div>
 
       <div ref={mountRef} style={{ height }} />
+      {!sceneReady && <div className="scene-loading" aria-live="polite">Loading 3D greenhouse…</div>}
+      {full && capture && (
+        <div className="capture-card" aria-live="polite">
+          <div className="capture-title">📷 {capture.by === "drone" ? "Drone" : capture.by === "spread" ? "Spread check" : "Rover"} capture · Row {capture.row}</div>
+          <div className="capture-body">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={capture.img || capture.src} alt="Captured PlantVillage test leaf" width={86} height={86} />
+            <div>
+              {capture.state === "running" && <p>Running on-device ONNX model…</p>}
+              {capture.state === "done" && (<>
+                <b>{capture.label}</b>
+                <p>{Math.round(capture.confidence * 100)}% confidence · {capture.accepted ? "accepted" : "below threshold — uncertain"}</p>
+                <small>True test label: {capture.trueLabel}. Real model, simulated plant position.</small>
+              </>)}
+              {capture.state === "error" && <p>Model could not run: {capture.error}</p>}
+            </div>
+          </div>
+        </div>
+      )}
 
+      {manualControl && mode === "manual" && (
+        <div className="drive-pad" aria-label="Manual rover controls">
+          <div className="drive-pad-title">Rover manual control · simulation</div>
+          <div className="drive-grid">
+            <span />
+            <button type="button" aria-label="Forward (W)" {...holdProps(0, 1)}>▲</button>
+            <span />
+            <button type="button" aria-label="Turn left (A)" {...holdProps(-1, 0)}>◀</button>
+            <button type="button" aria-label="Stop" onPointerDown={() => { joyRef.current = { x: 0, y: 0 }; keysRef.current.clear(); }}>■</button>
+            <button type="button" aria-label="Turn right (D)" {...holdProps(1, 0)}>▶</button>
+            <span />
+            <button type="button" aria-label="Reverse (S)" {...holdProps(0, -1)}>▼</button>
+            <span />
+          </div>
+          <label className="drive-speed">Speed
+            <input type="range" min="0.5" max="2" step="0.25" value={driveSpeed}
+              onChange={(e) => setDriveSpeed(Number(e.target.value))} aria-label="Rover speed" />
+            <b>{driveSpeed}×</b>
+          </label>
+          <div className="drive-status">{hud.nearFlag
+            ? "Flagged plant nearby — simulated detection, map updated"
+            : `Rover speed ${hud.roverSpeed.toFixed(1)} m/s (simulated)`}</div>
+          <div className="drive-help">W/A/S/D ya arrow keys · buttons daba kar rakho · plant beds se takrao nahi hoga</div>
+        </div>
+      )}
       <div className="scene-foot">
         <div className="scene-controls">
+          {manualControl && (
+            <div className="mode-switcher" role="group" aria-label="Rover control mode">
+              <button type="button" className={mode === "autonomous" ? "on" : ""} aria-pressed={mode === "autonomous"} onClick={() => setMode("autonomous")}>Autonomous</button>
+              <button type="button" className={mode === "manual" ? "on manual" : ""} aria-pressed={mode === "manual"} onClick={() => setMode("manual")}>Manual drive</button>
+            </div>
+          )}
           <div className="view-switcher" role="group" aria-label="Camera view">
             {VIEWS.map((v) => (
               <button
@@ -803,7 +1088,21 @@ export default function GreenhouseScene({ height = 460 }) {
               </button>
             ))}
           </div>
-          <span className="scene-hint">Drag scene to orbit (drone/top) · double-click resets · keys 1/2/3 switch view</span>
+          {full && (
+            <div className="scout-controls" role="group" aria-label="Mission controls">
+              <button type="button" onClick={() => setPlaying(!playing)} aria-pressed={!playing}>{playing ? "⏸ Pause" : "▶ Play"}</button>
+              {[0.5, 1, 2].map((v) => (
+                <button key={v} type="button" className={simSpeed === v ? "on" : ""} aria-pressed={simSpeed === v} onClick={() => setSimSpeed(v)}>{v}×</button>
+              ))}
+              <button type="button" onClick={resetMission}>↺ Reset</button>
+              <button type="button" className={droneOn ? "on" : ""} aria-pressed={droneOn} onClick={() => setDroneOn(!droneOn)}>Drone {droneOn ? "on" : "off"}</button>
+              <button type="button" className={roverOn ? "on" : ""} aria-pressed={roverOn} onClick={() => setRoverOn(!roverOn)}>Rover {roverOn ? "on" : "off"}</button>
+              <button type="button" className={lowQ ? "on" : ""} aria-pressed={lowQ} onClick={() => setLowQ(!lowQ)}>Low quality</button>
+            </div>
+          )}
+          <span className="scene-hint">{manualControl && mode === "manual"
+            ? "Manual mode: W A S D / arrow keys chalao · on-screen buttons bhi hain · camera rover ke peeche hai"
+            : "Drag scene to orbit (drone/top) · double-click resets · keys 1/2/3 switch view"}</span>
         </div>
         <div className="minimap-wrap">
           <span className="chip">Live infection map · simulation</span>
@@ -825,5 +1124,71 @@ export default function GreenhouseScene({ height = 460 }) {
         </div>
       </div>
     </div>
+    {full && (
+      <div className="scout-panels">
+        <div className="panel scout-counters" aria-label="Mission counters">
+          <div><span>Scanned</span><b>{hud.scanned}/{COLS * ROWS}</b></div>
+          <div><span>Flagged</span><b>{hud.flagged}</b></div>
+          <div><span>Coverage</span><b>{hud.coverage}%</b></div>
+          <div><span>Mission time</span><b>{fmtTime(hud.mission)}</b></div>
+          <div><span>Weather risk</span><b>{weatherRisk ? (weatherRisk.score == null ? "unavailable (fallback pace)" : `${weatherRisk.score}/100 ${weatherRisk.band} · ${weatherRisk.place}${weatherRisk.stale ? " (cached)" : ""}`) : "loading…"}</b></div>
+        </div>
+        <p className="scout-note">Simulated spread pace is driven by the live dashboard outbreak-risk score (Open-Meteo weather + scan history): high risk spreads faster in the simulation. Plant positions are simulated; leaf captures run the real on-device model.</p>
+
+        <div className="grid2">
+          <div className="panel">
+            <h3>Detection log</h3>
+            {detections.length === 0
+              ? <p>No captures yet — when a scout reaches a flagged plant, the real model classifies its leaf here.</p>
+              : <ul className="detection-log">{detections.map((d) => (
+                  <li key={d.id}>
+                    <button type="button" onClick={() => { const col = d.cell % COLS, row = Math.floor(d.cell / COLS); focusRef.current = { x: (col - (COLS - 1) / 2) * 1.55, z: (row - (ROWS - 1) / 2) * 2.1, until: hud.mission + 6 }; setView("top"); }}>
+                      {new Date(d.at).toLocaleTimeString()} · {d.by === "drone" ? "Drone" : d.by === "spread" ? "Spread" : "Rover"} · Row {d.row} · {d.label} · {Math.round(d.confidence * 100)}%{d.accepted ? "" : " (uncertain)"}
+                    </button>
+                  </li>))}</ul>}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 14 }}>
+              <button type="button" className="chip" onClick={buildReport}>Generate Scout Report</button>
+              <button type="button" className="chip" onClick={saveReport}>Save to Reports</button>
+              <Link href="/dashboard" className="chip" onClick={sendAutomation}>Send to Automation Centre</Link>
+            </div>
+            {savedNote && <p className="scout-note" aria-live="polite">{savedNote}</p>}
+            {report && (
+              <div className="scout-report">
+                <h4>Scout Report</h4>
+                <div className="kv"><span>Flagged plants</span><b>{report.flagged}</b></div>
+                <div className="kv"><span>Rows affected</span><b>{report.rows.length ? report.rows.join(", ") : "—"}</b></div>
+                <div className="kv"><span>Coverage</span><b>{report.coverage}% ({report.scanned} plants scanned)</b></div>
+                <p><b>Suggested action:</b> {report.action}</p>
+              </div>
+            )}
+          </div>
+
+          <div className="panel">
+            <h3>Drone state machine (live)</h3>
+            <svg viewBox="0 0 560 74" className="state-machine" role="img" aria-label={`Drone state: ${hud.stateLabel}`}>
+              {STATES.map((st, i) => (
+                <g key={st}>
+                  {i > 0 && <line x1={i * 112 - 14} y1="30" x2={i * 112 + 2} y2="30" stroke="#3f6212" strokeWidth="2" markerEnd="url(#arr)" />}
+                  <rect x={i * 112 + 4} y="12" width="96" height="36" rx="10" fill={hud.stateLabel === st ? "#365314" : "#0b2413"} stroke={hud.stateLabel === st ? "#a3e635" : "#2e4a33"} strokeWidth="2" />
+                  <text x={i * 112 + 52} y="35" textAnchor="middle" fill={hud.stateLabel === st ? "#ecfccb" : "#9db8a4"} fontSize="14" fontWeight="700">{st}</text>
+                </g>
+              ))}
+              <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L8,3 L0,6 Z" fill="#a3e635" /></marker></defs>
+              <text x="280" y="68" textAnchor="middle" fill="#9db8a4" fontSize="12">Battery ≤22% → Return → Charge → Resume survey (simulated)</text>
+            </svg>
+            <h3 style={{ marginTop: 16 }}>Coverage path planning</h3>
+            <p>Drone flies a <b>lawnmower path</b> (parallel rows, turn, next row) so its camera footprint tiles the canopy with no gaps. Rover drives a <b>serpentine path</b> in the lanes between beds for close-up leaves the aerial view misses. Coverage % = plants scanned ÷ {COLS * ROWS} total plants.</p>
+            <h3 style={{ marginTop: 16 }}>System architecture</h3>
+            <div className="arch-flow" aria-label="Scout architecture">
+              {["Camera capture", "Preprocessing 224×224", "ONNX model on-device", "Infection map", "Farmer alert"].map((x, i, a) => (
+                <span key={x}><b>{x}</b>{i < a.length - 1 ? " → " : ""}</span>
+              ))}
+            </div>
+            <p className="scout-note">Same preprocessing + model as Leaf Scan. In this demo the camera frame is a bundled PlantVillage test leaf; positions/telemetry are simulated.</p>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }

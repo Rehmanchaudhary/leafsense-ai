@@ -24,6 +24,6 @@ export async function GET() {
     serviceRoleConfigured: isServiceRoleConfigured(),
     message: isSupabaseConfigured
       ? "Supabase is connected: sign-in/sign-up and PostgreSQL scan history are enabled."
-      : "Demo mode — connect Supabase to enable accounts. Scans stay on this device.",
+      : "Accounts are not connected on this deployment. Scans stay on this device.",
   });
 }

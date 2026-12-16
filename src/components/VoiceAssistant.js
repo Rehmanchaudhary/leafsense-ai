@@ -17,9 +17,9 @@ import { getKbEntry } from "@/lib/kb";
 
 const STRINGS = {
   en: {
-    title: "🎙️ Voice Assistant",
+    title: "Voice Assistant",
     sub: "Tap the mic and ask about a disease, its treatment, or say \u201Copen the scan page\u201D. I never diagnose by voice and never give chemical dosage.",
-    tapToSpeak: "🎤 Tap to speak",
+    tapToSpeak: "Tap to speak",
     listening: "■ Listening… tap to stop",
     thinking: "Thinking…",
     youSaid: "You said",
@@ -33,9 +33,9 @@ const STRINGS = {
     chips: ["Explain my last scan", "How do I prevent late blight?", "What is today's outbreak risk?", "How does the offline model work?", "Open the scan page"],
   },
   ur: {
-    title: "🎙️ Voice Assistant",
+    title: "Voice Assistant",
     sub: "Mic dabaa kar bimari ya ilaaj ke baray mein poochhen, ya kahen \u201Cscan page kholo\u201D. Main voice se diagnosis nahi karta aur chemical dosage nahi deta.",
-    tapToSpeak: "🎤 Bolne ke liye dabayen",
+    tapToSpeak: "Bolne ke liye dabayen",
     listening: "■ Sun raha hun… rokne ke liye dabayen",
     thinking: "Soch raha hun…",
     youSaid: "Aap ne kaha",

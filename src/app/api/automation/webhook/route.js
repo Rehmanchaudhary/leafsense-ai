@@ -34,10 +34,19 @@
  *     would need connection pinning, noted as a known limitation.
  *   - 8 s timeout, response preview capped at 500 chars.
  *
- * GET returns { ready, devLocalhostAllowed } without sending anything.
+ * GET returns { ready, mode: "configurable", devLocalhostAllowed }
+ * without sending anything. This channel is Configurable: it does
+ * nothing until the farmer supplies their own webhook URL.
+ *
+ * Idempotency + retry: each dispatch gets one unique Idempotency-Key
+ * (also in the envelope). On a network error/timeout or upstream
+ * HTTP 5xx the dispatch is retried exactly once with the SAME key,
+ * body and SSRF-validated target, so the receiver can de-duplicate.
+ * 4xx/3xx are never retried. Responses report attempts/retried and
+ * the key; the secret and target URL are never logged.
  */
 
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { NextResponse } from "next/server";
 
@@ -56,8 +65,8 @@ const MAX_URL_LENGTH = 2048;
 const MAX_SECRET_LENGTH = 200;
 const TIMEOUT_MS = 8000;
 
-function fail(status, error, message) {
-  return NextResponse.json({ ok: false, error, message }, { status });
+function fail(status, error, message, extra = {}) {
+  return NextResponse.json({ ok: false, error, message, ...extra }, { status });
 }
 
 /* True for IPv4/IPv6 literals in private, loopback, link-local or
@@ -147,6 +156,9 @@ async function validateWebhookUrl(rawUrl) {
 export async function GET() {
   return NextResponse.json({
     ready: true,
+    mode: "configurable",
+    note: "Configurable channel: needs the farmer's own webhook URL; nothing is sent until one is supplied.",
+    idempotency: "Unique Idempotency-Key per dispatch; one safe retry on network error or HTTP 5xx with the same key.",
     devLocalhostAllowed: process.env.NODE_ENV === "development",
     events: [...ALLOWED_EVENTS],
   });
@@ -191,10 +203,15 @@ export async function POST(request) {
   if (checked.error) return fail(400, "bad_url", checked.error);
   const target = checked.url;
 
+  /* One unique idempotency key per dispatch (per POST to this route).
+   * The single safe retry below reuses it verbatim so n8n/receivers
+   * can de-duplicate a delivery whose first response was lost. */
+  const idempotencyKey = randomUUID();
   const envelope = {
     event,
     sentAt: new Date().toISOString(),
     source: "crop-health-dashboard",
+    idempotencyKey,
     data: payload,
   };
   const envelopeJson = JSON.stringify(envelope);
@@ -202,6 +219,7 @@ export async function POST(request) {
     "Content-Type": "application/json",
     "User-Agent": "crop-health-automation/1.0",
     "X-Event": event,
+    "Idempotency-Key": idempotencyKey,
   };
   if (secret) {
     headers["X-Webhook-Secret"] = secret;
@@ -210,38 +228,66 @@ export async function POST(request) {
   }
 
   const started = Date.now();
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(target, {
-      method: "POST",
-      headers,
-      body: envelopeJson,
-      signal: controller.signal,
-      redirect: "manual", // never follow a redirect into an unchecked target
-    });
-    const preview = (await res.text().catch(() => "")).slice(0, 500);
-    return NextResponse.json({
-      ok: res.status >= 200 && res.status < 300,
-      event,
-      upstreamStatus: res.status,
-      latencyMs: Date.now() - started,
-      upstreamBodyPreview: preview,
-      message:
-        res.status >= 200 && res.status < 300
-          ? `Webhook endpoint accepted the ${event} event (HTTP ${res.status}).`
-          : `Webhook endpoint answered HTTP ${res.status} — the event was NOT accepted.`,
-    });
-  } catch (err) {
-    const timedOut = err?.name === "AbortError";
-    return fail(
-      502,
-      timedOut ? "upstream_timeout" : "upstream_unreachable",
-      timedOut
-        ? `Webhook endpoint did not answer within ${TIMEOUT_MS / 1000} s — nothing was delivered.`
-        : "Webhook endpoint could not be reached — nothing was delivered."
-    );
-  } finally {
-    clearTimeout(timer);
+  let attempts = 0;
+  let lastError = null;
+  while (attempts < 2) {
+    attempts += 1;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(target, {
+        method: "POST",
+        headers,
+        body: envelopeJson,
+        signal: controller.signal,
+        redirect: "manual", // never follow a redirect into an unchecked target
+      });
+      const preview = (await res.text().catch(() => "")).slice(0, 500);
+      const accepted = res.status >= 200 && res.status < 300;
+      /* Safe retry: upstream 5xx only, exactly once, same key/body. */
+      if (!accepted && res.status >= 500 && attempts < 2) {
+        console.warn(`[automation/webhook] ${event} attempt ${attempts} HTTP ${res.status}; retrying once with same Idempotency-Key ${idempotencyKey}`);
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+      const retried = attempts > 1;
+      console.info(`[automation/webhook] ${event} attempts=${attempts} upstream=${res.status} ok=${accepted} idempotencyKey=${idempotencyKey}`);
+      return NextResponse.json({
+        ok: accepted,
+        event,
+        upstreamStatus: res.status,
+        latencyMs: Date.now() - started,
+        upstreamBodyPreview: preview,
+        attempts,
+        retried,
+        idempotencyKey,
+        message:
+          (accepted
+            ? `Webhook endpoint accepted the ${event} event (HTTP ${res.status}).`
+            : `Webhook endpoint answered HTTP ${res.status} — the event was NOT accepted.`) +
+          (retried ? " One safe retry was made with the same Idempotency-Key." : ""),
+      });
+    } catch (err) {
+      lastError = err;
+      /* Safe retry: network error/timeout only, exactly once. */
+      if (attempts < 2) {
+        console.warn(`[automation/webhook] ${event} attempt ${attempts} network error (${err?.name || "Error"}); retrying once with same Idempotency-Key ${idempotencyKey}`);
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  const timedOut = lastError?.name === "AbortError";
+  console.warn(`[automation/webhook] ${event} failed after ${attempts} attempts idempotencyKey=${idempotencyKey}`);
+  return fail(
+    502,
+    timedOut ? "upstream_timeout" : "upstream_unreachable",
+    (timedOut
+      ? `Webhook endpoint did not answer within ${TIMEOUT_MS / 1000} s — nothing was delivered.`
+      : "Webhook endpoint could not be reached — nothing was delivered.") +
+      " One safe retry was made with the same Idempotency-Key.",
+    { attempts, retried: attempts > 1, idempotencyKey }
+  );
 }

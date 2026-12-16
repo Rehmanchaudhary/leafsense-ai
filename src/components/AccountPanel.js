@@ -122,7 +122,7 @@ export default function AccountPanel() {
     return (
       <Card style={{ marginTop: 18 }}>
         <CardContent>
-          <Badge variant="warning">Demo mode</Badge>
+          <Badge variant="warning">Accounts not connected</Badge>
           <h3 style={{ marginTop: 12 }}>Farmer account &amp; cloud history</h3>
           <p>{DEMO_MODE_DETAIL}</p>
           <div className="auth-actions">

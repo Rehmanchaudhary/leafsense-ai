@@ -49,6 +49,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
+import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -230,6 +231,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const rl = rateLimit(request, "diagnose", { limit: 30, windowMs: 60_000 });
+  if (rl.limited) return tooManyRequests(rl.retryAfterSec, "Too many diagnosis requests from this connection. On-device diagnosis still works; please wait a moment before server verification.");
   let form;
   try {
     form = await request.formData();

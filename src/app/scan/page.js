@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import TreatmentPanel from "@/components/TreatmentPanel";
+import DiagnosisFeedback from "@/components/DiagnosisFeedback";
+import { Leaf, Lock, Microscope } from "lucide-react";
 
 /* Real client-side image checks (size, brightness, green coverage).
    These are photo-quality signals only — NOT a disease diagnosis. */
@@ -55,14 +57,13 @@ function ModelMeta({ metadata }) {
       Model {metadata.modelVersion} · trained on {metadata.dataset}
       {accuracy && (
         <>
-          {" "}· it correctly identified 2,143 of{" "}
-          {metadata.testImages ? metadata.testImages.toLocaleString() : "2,247"} test leaf
-          images it had never seen during training ({accuracy} accuracy)
+          {" "}· it correctly identified{" "}
+          {metadata.testCorrect ? metadata.testCorrect.toLocaleString() : "10,439"} of{" "}
+          {metadata.testImages ? metadata.testImages.toLocaleString() : "10,948"} test leaf
+          images it had never seen during training ({accuracy} accuracy, on PlantVillage held-out test set (controlled backgrounds); field validation pending)
         </>
       )}
-      . Those test images are PlantVillage lab photos on plain backgrounds,
-      so field accuracy may be lower — confirm with an agriculture expert
-      before treatment.
+      . Confirm with an agriculture expert before treatment.
     </p>
   );
 }
@@ -201,10 +202,10 @@ export default function ScanPage() {
     }
     setPhase("loading");
     try {
-      const { top5, metadata } = await runInference(img);
+      const { top5, ood, metadata } = await runInference(img);
       if (scanToken.current !== token) return; // a newer photo superseded this one
-      setResult({ top5, metadata });
-      setPhase(top5[0].confidence >= metadata.threshold ? "done" : "rejected");
+      setResult({ top5, ood, metadata });
+      setPhase(top5[0].confidence >= metadata.threshold && !ood?.uncertain ? "done" : "rejected");
     } catch (err) {
       if (scanToken.current !== token) return;
       setErrorMsg(err?.message || "Analysis failed on this device.");
@@ -310,7 +311,7 @@ export default function ScanPage() {
       setSyncMessage(
         configured
           ? "Saved on this device. Sign in and it will sync to your account history."
-          : "Saved on this device. Demo mode — connect Supabase to enable accounts and cloud history."
+          : "Saved on this device. Sign in to sync it to your account history."
       );
       return;
     }
@@ -339,12 +340,13 @@ export default function ScanPage() {
   return (
     <main className="page">
       <div className="wrap">
-        <span className="eyebrow">🔬 Leaf scan</span>
+        <span className="eyebrow"><Microscope size={14} aria-hidden="true" /> Leaf scan</span>
         <h1>Photograph one leaf.<br />Get a field-ready answer.</h1>
         <p className="lede" style={{ marginBottom: 36 }}>
           Upload a clear photo of a single leaf. Photo-quality checks and the
-          disease model both run on your device — no connection needed once
-          the model is cached. If the model is not confident, it will ask for
+          disease model both run on your device — on-device inference works
+          offline once the model is cached; weather and history sync need
+          connectivity. If the model is not confident, it will ask for
           a retake instead of guessing.
         </p>
 
@@ -359,10 +361,16 @@ export default function ScanPage() {
               role="button" tabIndex={0}
               onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
             >
-              <div style={{ fontSize: 44, marginBottom: 12 }}>🌿</div>
+              <div style={{ marginBottom: 12, color: "var(--lime)" }}><Leaf size={44} aria-hidden="true" /></div>
               <strong>Drop a leaf photo here, or tap to choose</strong>
               <p style={{ color: "var(--muted)", marginTop: 8, fontSize: 14 }}>
                 One leaf, filling the frame, plain background if possible. JPG or PNG.
+              </p>
+              <p style={{ color: "var(--muted)", marginTop: 12, fontSize: 13, lineHeight: 1.6 }}>
+                <Lock size={13} aria-hidden="true" /> <b>Photo privacy:</b> your photo is processed
+                on this device and is not uploaded. It leaves the device only if you explicitly
+                tap &ldquo;Verify with server model&rdquo;. Saving a scan syncs the diagnosis record
+                to your account — never the photo itself.
               </p>
               <input ref={inputRef} type="file" accept="image/*" hidden
                 onChange={(e) => handleFile(e.target.files[0])} />
@@ -414,7 +422,7 @@ export default function ScanPage() {
                   <h3 style={{ marginTop: 14 }}>Running the disease model</h3>
                   <p>
                     The first scan downloads the model once; after that it is
-                    cached on this device and scans work fully offline.
+                    cached on this device and on-device inference works offline (weather/history sync still need connectivity).
                   </p>
                 </>
               )}
@@ -427,15 +435,19 @@ export default function ScanPage() {
                   <Progress value={Math.round(top.confidence * 100)} aria-label="Model confidence" />
                   {stats && (
                     <div className="kv" style={{ marginTop: 12 }}>
-                      <span>Severity estimate signal (yellow / brown discolouration)</span>
+                      <span>Experimental severity signal (yellow / brown discolouration)</span>
                       <b>{stats.discolouredCoverage}%</b>
                     </div>
                   )}
                   <p style={{ fontSize: 13 }}>
-                    The discolouration share is an image measurement used as a
-                    severity signal only — not a clinical severity grade.
+                    Experimental discolouration signal, not a clinical grade — an image
+                    measurement only.
                   </p>
                   <TopCandidates top5={result.top5} />
+                  <DiagnosisFeedback
+                    feedbackId={`scan-${meta?.name || "leaf"}-${top.label}`}
+                    label={top.label}
+                  />
                   <ModelMeta metadata={result.metadata} />
                   <TreatmentPanel label={top.label} />
                 </>
@@ -446,9 +458,11 @@ export default function ScanPage() {
                   <Badge variant="warning">Not confident enough</Badge>
                   <h3 style={{ marginTop: 14 }}>No reliable diagnosis from this photo</h3>
                   <p>
-                    The model&apos;s best match reached {pct(top.confidence)},
-                    below the {pct(result.metadata.threshold)} confidence needed
-                    to report a diagnosis, so none is given. Retake with one
+                    The model&apos;s best match reached {pct(top.confidence)}
+                    {result.ood?.uncertain
+                      ? `, but the prediction was spread across similar classes (entropy ${result.ood.entropy.toFixed(2)}, top-1/top-2 margin ${pct(result.ood.margin)}) — an out-of-distribution guardrail — so no diagnosis is given`
+                      : `, below the ${pct(result.metadata.threshold)} confidence needed to report a diagnosis, so none is given`}.
+                    Retake with one
                     leaf filling the frame in even daylight, including both
                     healthy and affected areas, and try again.
                   </p>
@@ -511,8 +525,8 @@ export default function ScanPage() {
                         : queued
                           ? "✓ Queued on this device"
                           : configured && user
-                            ? "💾 Save scan to my account"
-                            : "📴 Queue scan for offline sync"}
+                            ? "Save scan to my account"
+                            : "Queue scan for offline sync"}
                 </Button>
                 <p style={{ fontSize: 13, marginTop: 10 }} aria-live="polite">
                   {syncMessage ||
@@ -520,7 +534,7 @@ export default function ScanPage() {
                       ? user
                         ? "Saving queues the scan on this device first, then syncs it to your PostgreSQL account history. Offline scans sync on reconnect."
                         : "Queued scans appear in the dashboard and sync to your account history after you sign in."
-                      : "Queued scans appear in the dashboard. Demo mode — connect Supabase to enable accounts and cloud history sync.")}
+                      : "Queued scans appear in the dashboard and sync after sign-in.")}
                 </p>
               </CardContent>
               </Card>

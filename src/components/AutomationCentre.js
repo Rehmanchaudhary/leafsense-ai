@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { LOCATIONS, fetchWeather, validateCoords } from "@/lib/weather";
+import { DEMO_WEATHER } from "@/lib/demoData";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RISK_FORMULA_LINES, computeRisk, isHealthyLabel } from "@/lib/risk";
+import { CheckCircle2, CloudRain, Droplets, Mail, MessageCircle, TriangleAlert, Workflow } from "lucide-react";
 
 /* Automation centre: live weather (Open-Meteo), transparent outbreak
  * risk, and the three alert channels — n8n webhook, email report and
@@ -99,7 +102,7 @@ function reportLines({ scan, weather, risk }) {
       lines.push(
         isHealthyLabel(scan.diagnosis.label)
           ? "No disease detected in this leaf. Keep monitoring."
-          : "Disease detected. Confirm with an agriculture expert before treatment; dosage is never guessed by this system."
+          : "Disease detected. Confirm with an agriculture expert before treatment; no dosage invented — follow registered product label + local agriculture expert."
       );
     } else {
       lines.push("Diagnosis: none accepted (low confidence or photo quality) — retake or expert review needed. The system never guesses.");
@@ -140,8 +143,7 @@ function buildReportHtml({ scan, weather, risk }) {
     <table style="width:100%;border-collapse:collapse;font-size:14px">${breakdown}</table>` : ""}
     <p style="margin:16px 0 0;font-size:13px;color:#5b7263;line-height:1.6">
       ${escapeHtml(risk?.caveat || "")} Weather data by Open-Meteo.com.
-      Model accuracy was measured on held-out PlantVillage test images under
-      controlled conditions; field accuracy may be lower.
+      Model accuracy is on PlantVillage held-out test set (controlled backgrounds); field validation pending.
     </p>
   </div>
 </div></body></html>`;
@@ -304,12 +306,15 @@ export default function AutomationCentre({ queue = [] }) {
         }),
       });
       const body = await res.json().catch(() => null);
+      const retryNote = body?.attempts
+        ? ` Attempts: ${body.attempts}${body.retried ? " (one safe retry, same Idempotency-Key)" : ""}.`
+        : "";
       if (body?.ok) {
         addLog("Webhook", true,
-          `${event} delivered — endpoint answered HTTP ${body.upstreamStatus} in ${body.latencyMs} ms.`);
+          `${event} delivered — endpoint answered HTTP ${body.upstreamStatus} in ${body.latencyMs} ms.${retryNote}`);
       } else {
         addLog("Webhook", false,
-          body?.message || `Dispatch failed (HTTP ${res.status}) — nothing was delivered.`);
+          (body?.message || `Dispatch failed (HTTP ${res.status}) — nothing was delivered.`) + retryNote);
       }
     } catch {
       addLog("Webhook", false, "Could not reach the app server — nothing was delivered. Check the connection and retry.");
@@ -390,7 +395,7 @@ export default function AutomationCentre({ queue = [] }) {
                       : weather.source === "cache"
                         ? "Live weather · cached copy"
                         : "Live weather · Open-Meteo"
-                    : "Weather unavailable"}
+                    : "Demo Fallback — weather unavailable"}
               </Badge>
               <h3 style={{ marginTop: 12 }}>Field weather &amp; outbreak risk</h3>
             </div>
@@ -509,8 +514,8 @@ export default function AutomationCentre({ queue = [] }) {
                     <div style={{ fontSize: 12.5, color: "var(--muted)", margin: "4px 0 8px" }}>{d.condition}</div>
                     <div style={{ fontSize: 14 }}><b>{d.tempMaxC}°</b> / {d.tempMinC}°</div>
                     <div style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                      🌧 {d.rainMm} mm{d.rainProbabilityMax != null ? ` · ${d.rainProbabilityMax}%` : ""}
-                      <br />💧 {d.humidityMean != null ? `${d.humidityMean}% RH` : "RH —"}
+                      <CloudRain size={13} aria-hidden="true" /> {d.rainMm} mm{d.rainProbabilityMax != null ? ` · ${d.rainProbabilityMax}%` : ""}
+                      <br /><Droplets size={13} aria-hidden="true" /> {d.humidityMean != null ? `${d.humidityMean}% RH` : "RH —"}
                     </div>
                   </div>
                 ))}
@@ -523,11 +528,30 @@ export default function AutomationCentre({ queue = [] }) {
             </>
           )}
 
+          {weatherLoading && !weather && (
+            <div className="weather-skeleton" aria-label="Loading live weather">
+              <Skeleton style={{ height: 44, width: "38%" }} />
+              <Skeleton style={{ height: 16, width: "72%" }} />
+              <Skeleton style={{ height: 16, width: "58%" }} />
+              <p style={{ fontSize: 13, color: "var(--muted)" }}>Connecting to Open-Meteo live weather…</p>
+            </div>
+          )}
+
           {!weather && !weatherLoading && (
-            <p style={{ marginTop: 14 }}>
-              No weather to show yet, so no risk score is computed from invented
-              numbers. Check the connection and press Refresh.
-            </p>
+            <div style={{ marginTop: 16 }}>
+              <Badge variant="warning">Sample weather (demo fallback)</Badge>
+              <p style={{ marginTop: 10 }}>
+                Live weather is unavailable right now, so <b>no live outbreak-risk
+                score is shown</b> — the score below the formula is partial only.
+                This sample card demonstrates the layout; it is not live intelligence.
+              </p>
+              <div className="kv"><span>{DEMO_WEATHER.location}</span><b>{DEMO_WEATHER.tempC}°C (sample)</b></div>
+              <div className="kv"><span>Humidity</span><b>{DEMO_WEATHER.humidity}% (sample)</b></div>
+              <div className="kv"><span>Leaf wetness</span><b>{DEMO_WEATHER.leafWetness}</b></div>
+              <Button size="sm" style={{ marginTop: 14 }} onClick={() => loadWeather(activeLocation, true)}>
+                Retry live weather
+              </Button>
+            </div>
           )}
 
           {/* Formula breakdown */}
@@ -553,19 +577,98 @@ export default function AutomationCentre({ queue = [] }) {
         </CardContent>
       </Card>
 
+
+
+      {/* AI email pipeline: triage + auto-draft, integrated in-app */}
+      <Card style={{ marginTop: 18 }}>
+        <CardContent>
+          <Badge variant="success">Live · in-app email pipeline</Badge>
+          <h3 style={{ marginTop: 12 }}><Mail size={17} aria-hidden="true" /> AI email automation pipeline</h3>
+          <p style={{ fontSize: 14 }}>
+            Every scan is triaged like an incoming email: classified by urgency,
+            auto-drafted into an alert, then routed to the webhook / email /
+            WhatsApp channels below. The draft is generated from the real scan
+            and risk data — nothing is sent until you dispatch it.
+          </p>
+          {(() => {
+            const label = latestScan?.diagnosis?.label || null;
+            const conf = latestScan?.diagnosis?.confidence;
+            const diseased = label && !/healthy/i.test(label);
+            const urgent = Boolean(diseased && (risk.score == null || risk.score >= 50));
+            const priority = !label ? "Awaiting scan" : urgent ? "URGENT" : diseased ? "Routine" : "Info";
+            const subject = label
+              ? `[${priority}] Crop alert: ${prettyLabel(label)}${conf != null ? ` (${Math.round(conf * 100)}% confidence)` : ""}`
+              : "[Info] Crop health pipeline ready — no scan yet";
+            const body = reportLines({ scan: latestScan, weather, risk }).join("\n");
+            return (
+              <div style={{ marginTop: 14 }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                  {["1 · Scan received", "2 · AI triage", "3 · Alert auto-drafted", "4 · Route: webhook / email / WhatsApp", "5 · Delivery logged"].map((step) => (
+                    <span key={step} className="chip">{step}</span>
+                  ))}
+                </div>
+                <div className="kv" style={{ marginTop: 14 }}><span>Triage priority</span><b>{priority}</b></div>
+                <div className="kv"><span>Auto-drafted subject</span><b>{subject}</b></div>
+                <pre style={{ whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.6, color: "var(--muted)",
+                  border: "1px solid var(--line)", borderRadius: 12, padding: 14, marginTop: 12,
+                  maxHeight: 220, overflow: "auto" }}>{body}</pre>
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 12 }}>
+                  <Button size="sm" variant="outline" onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(`Subject: ${subject}\n\n${body}`);
+                      addLog("Email pipeline", true, "Auto-drafted alert email copied to clipboard.", "Draft copied");
+                    } catch {
+                      addLog("Email pipeline", false, "Clipboard unavailable in this browser — select the draft text manually.");
+                    }
+                  }}>Copy auto-drafted email</Button>
+                  <Button size="sm" onClick={() => dispatchWebhook("scan")} disabled={busy != null || !latestScan}>
+                    Route draft via webhook
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
+        </CardContent>
+      </Card>
+
+      <Card style={{ marginTop: 18 }}>
+        <CardContent>
+          <Badge variant="warning">Demo · simulation only</Badge>
+          <h3 style={{ marginTop: 12 }}>Simulate Live Alert</h3>
+          <p style={{ fontSize: 14 }}>
+            Runs the alert rule locally — fungal disease detection plus humidity
+            above 75% — using {weather ? "current live weather" : "labelled demo weather"}.
+            This produces a local preview only; nothing is sent anywhere.
+          </p>
+          <Button size="sm" style={{ marginTop: 12 }} onClick={() => {
+            const humidity = weather ? weather.current.humidity : DEMO_WEATHER.humidity;
+            const diseased = (queue || []).find((q) => q.diagnosis?.label && !/healthy/i.test(q.diagnosis.label));
+            const fired = humidity > 75;
+            addLog("Simulated alert", fired,
+              fired
+                ? `Rule fired (simulation): humidity ${humidity}% > 75%${diseased ? ` with diseased detection ${diseased.diagnosis.label}` : " (no diseased scan in history — humidity condition only)"}. Notification preview: "High fungal-disease risk — inspect flagged plants today." Not sent.`
+                : `Rule did not fire (simulation): humidity ${humidity}% is not above 75%. No notification would be sent.`,
+              "Simulation");
+          }}>Simulate Live Alert</Button>
+        </CardContent>
+      </Card>
+
       {/* Automation channels */}
       <div className="grid2" style={{ marginTop: 18 }}>
         <Card>
           <CardContent>
-            <Badge variant={webhookUrl ? "success" : "outline"}>
-              {webhookUrl ? "Webhook configured on this device" : "Webhook not configured"}
+            <Badge variant={webhookUrl ? "success" : "warning"}>
+              {webhookUrl ? "Configurable · webhook set on this device" : "Configurable · needs your webhook URL"}
             </Badge>
-            <h3 style={{ marginTop: 12 }}>⚙️ Automation webhook (n8n)</h3>
+            <h3 style={{ marginTop: 12 }}><Workflow size={17} aria-hidden="true" /> Automation webhook (n8n) — configurable</h3>
             <p style={{ fontSize: 14 }}>
               Paste an n8n Webhook node URL (production URL). The app server
               POSTs a signed JSON event — <code>test_alert</code> or{" "}
               <code>scan_completed</code> — and reports the endpoint&apos;s real
-              response. HTTPS only.
+              response. HTTPS only. Each dispatch carries a unique
+              <code> Idempotency-Key</code> header; on a network error or HTTP 5xx the
+              server retries once with the same key, so your workflow can safely
+              de-duplicate.
             </p>
             <div style={{ marginTop: 14 }}>
               <label style={labelStyle} htmlFor="webhook-url">Webhook URL</label>
@@ -605,7 +708,8 @@ export default function AutomationCentre({ queue = [] }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <Card>
             <CardContent>
-              <h3>✉️ Email report</h3>
+              <Badge variant="warning">Configurable · needs Resend keys</Badge>
+              <h3 style={{ marginTop: 12 }}><Mail size={17} aria-hidden="true" /> Email report — configurable</h3>
               <p style={{ fontSize: 14 }}>
                 Generates an HTML report from the latest scan, weather and risk.
                 Server sending works only when Resend is configured
@@ -634,7 +738,8 @@ export default function AutomationCentre({ queue = [] }) {
 
           <Card>
             <CardContent>
-              <h3>💬 WhatsApp report</h3>
+              <Badge variant="warning">Configurable · share link, not auto-send</Badge>
+              <h3 style={{ marginTop: 12 }}><MessageCircle size={17} aria-hidden="true" /> WhatsApp report — share link</h3>
               <p style={{ fontSize: 14 }}>
                 Opens WhatsApp with the latest scan report prefilled — you press
                 send there. This is a share link, not automated sending;
@@ -671,7 +776,7 @@ export default function AutomationCentre({ queue = [] }) {
             {log.map((entry, i) => (
               <div className="kv" key={`${entry.at}-${i}`}>
                 <span>
-                  {entry.ok ? "✅" : "⚠️"} {entry.channel} · {fmtTime(entry.at)}
+                  {entry.ok ? <CheckCircle2 size={14} aria-hidden="true" /> : <TriangleAlert size={14} aria-hidden="true" />} {entry.channel} · {fmtTime(entry.at)}
                   <br /><small>{entry.message}</small>
                 </span>
                 <b style={{ color: entry.ok ? "var(--lime)" : "var(--amber)" }}>

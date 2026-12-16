@@ -6,10 +6,14 @@ import ServiceWorker from "@/components/ServiceWorker";
 import MouseGlow from "@/components/MouseGlow";
 import PremiumCursor from "@/components/PremiumCursor";
 
+export const viewport = { themeColor: "#0c1710" };
+
 export const metadata = {
+  manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon.svg" },
   title: "Intelligent Crop Health & Robotic Scouting Platform",
   description:
-    "Leaf disease detection, treatment guidance, outbreak prediction and a simulated greenhouse robotic scout — built for farmers, designed to work offline.",
+    "Leaf disease detection, treatment guidance, transparent outbreak-risk scoring and a simulated greenhouse robotic scout — built for farmers, designed to work offline.",
 };
 
 export default function RootLayout({ children }) {

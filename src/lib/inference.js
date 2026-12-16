@@ -73,6 +73,7 @@ async function fetchLabels() {
         : FALLBACK_THRESHOLD,
     testAccuracy: typeof meta.testAccuracy === "number" ? meta.testAccuracy : null,
     testImages: Number.isInteger(meta.testImages) ? meta.testImages : null,
+    testCorrect: Number.isInteger(meta.testCorrect) ? meta.testCorrect : null,
     labels: meta.labels,
   };
 }
@@ -159,6 +160,26 @@ function softmaxTopK(logits, labels, k) {
     .slice(0, k);
 }
 
+/* Out-of-distribution guardrail signals from the full softmax:
+ * entropy (nats, max ln(38)≈3.64) and top1-top2 margin. A photo the
+ * model has never seen anything like tends to spread probability
+ * across classes (high entropy, small margin) even when top-1 passes
+ * the confidence threshold. Thresholds are conservative so normal
+ * accepted scans still accept; see AI Lab. */
+export const OOD_LIMITS = { maxEntropy: 1.8, minMargin: 0.1 };
+export function oodStats(logits) {
+  const max = Math.max(...logits);
+  const exps = Array.from(logits, (v) => Math.exp(v - max));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  const probs = exps.map((v) => v / sum).sort((a, b) => b - a);
+  const entropy = -probs.reduce((s, p) => s + (p > 0 ? p * Math.log(p) : 0), 0);
+  const margin = probs[0] - (probs[1] || 0);
+  return {
+    entropy, margin,
+    uncertain: entropy > OOD_LIMITS.maxEntropy || margin < OOD_LIMITS.minMargin,
+  };
+}
+
 /* Run one scan. Resolves to { top5: [{label, confidence}], metadata }.
  * Rejects with err.code === "MODEL_UNAVAILABLE" when the model files
  * cannot be loaded, so the UI can show an honest unavailable state
@@ -178,5 +199,5 @@ export async function runInference(source) {
       `Model output (${logits.length} classes) does not match its label list (${metadata.labels.length}).`
     );
   }
-  return { top5: softmaxTopK(logits, metadata.labels, 5), metadata };
+  return { top5: softmaxTopK(logits, metadata.labels, 5), ood: oodStats(logits), metadata };
 }

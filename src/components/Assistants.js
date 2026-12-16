@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import AssistantPanel from "@/components/AssistantPanel";
 import VoiceAssistant from "@/components/VoiceAssistant";
+import { MessageCircle, Mic } from "lucide-react";
 
 /* Two separate assistants, both available on every page:
  *  - 💬 Chatbot (AssistantPanel): text-only chat
@@ -33,7 +34,7 @@ export default function Assistants() {
           aria-haspopup="dialog"
           title="Voice assistant"
         >
-          <span aria-hidden="true">🎙️</span>
+          <Mic size={20} aria-hidden="true" />
           <span className="assistant-fab-label">Voice</span>
         </button>
         <button
@@ -44,7 +45,7 @@ export default function Assistants() {
           aria-haspopup="dialog"
           title="Chatbot"
         >
-          <span aria-hidden="true">💬</span>
+          <MessageCircle size={20} aria-hidden="true" />
           <span className="assistant-fab-label">Chat</span>
         </button>
       </div>

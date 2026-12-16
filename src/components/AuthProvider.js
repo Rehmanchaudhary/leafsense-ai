@@ -32,8 +32,8 @@ const AuthContext = createContext({
   authError: null,
   profileError: null,
   syncState: { status: "demo", message: null, pending: 0, lastSyncedAt: null },
-  signIn: async () => ({ error: "Demo mode" }),
-  signUp: async () => ({ error: "Demo mode" }),
+  signIn: async () => ({ error: "Accounts not connected" }),
+  signUp: async () => ({ error: "Accounts not connected" }),
   signOut: async () => ({ error: null }),
   syncNow: async () => ({ ok: false }),
 });
@@ -43,7 +43,7 @@ export function useAuth() {
 }
 
 const DEMO_ERROR =
-  "Demo mode — connect Supabase to enable accounts. No sign-in was attempted.";
+  "Accounts are not connected on this deployment. No sign-in was attempted.";
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);

@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/scout", label: "Robotic Scout" },
   { href: "/reports", label: "Reports" },
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/ai-lab", label: "AI Lab" },
 ];
 
 export default function Nav() {
@@ -76,8 +77,8 @@ export default function Nav() {
   ) : (
     <Link href="/auth" aria-current={isCurrent("/auth") ? "page" : undefined}>
       {configured
-        ? "👤 Sign in / Sign up"
-        : "👤 Sign in — Demo mode (connect Supabase to enable accounts)"}
+        ? "Sign in / Sign up"
+        : "Sign in"}
     </Link>
   );
 
@@ -121,7 +122,7 @@ export default function Nav() {
           </Link>
         ))}
         {authMobile}
-        <Link href="/scan">🔬 Scan a leaf</Link>
+        <Link href="/scan">Scan a leaf</Link>
       </div>
     </header>
   );

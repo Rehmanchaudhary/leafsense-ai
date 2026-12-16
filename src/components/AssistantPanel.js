@@ -23,7 +23,7 @@ import { getKbEntry } from "@/lib/kb";
 
 const STRINGS = {
   en: {
-    title: "💬 Crop Health Chatbot",
+    title: "Crop Health Chatbot",
     sub: "Ask about a named disease, its treatment or prevention — or ask me to explain your last scan. I never diagnose from text and never give chemical dosage.",
     placeholder: "Ask about a disease or treatment…",
     send: "Send",
@@ -41,7 +41,7 @@ const STRINGS = {
     sources: "Sources",
   },
   ur: {
-    title: "💬 Fasal Sehat Chatbot",
+    title: "Fasal Sehat Chatbot",
     sub: "Kisi bimari ka naam likh kar us ke ilaaj ya bachao ke baray mein poochhen — ya apna last scan samjhne ko kahen. Main text se diagnosis nahi karta aur chemical dosage nahi deta.",
     placeholder: "Bimari ya ilaaj ke baray mein poochhen…",
     send: "Bhejen",
