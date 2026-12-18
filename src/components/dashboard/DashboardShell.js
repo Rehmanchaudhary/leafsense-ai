@@ -1,16 +1,23 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   BadgeCheck, CloudSun, FileText, FlaskConical, LayoutDashboard, Leaf,
-  Menu, Mic, Radar, ScanLine, Sprout, User, X,
+  Mic, Radar, ScanLine, Settings, Sprout, User,
 } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { useSitePreferences } from "@/components/SitePreferences";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import {
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import {
+  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel,
+  SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
+} from "@/components/ui/sidebar";
 
 const NAV = [
   { href: "/dashboard", en: "Overview", ur: "جائزہ", icon: LayoutDashboard },
@@ -26,54 +33,76 @@ export default function DashboardShell({ children }) {
   const pathname = usePathname();
   const { configured, user, signOut } = useAuth();
   const { lang, farmerMode, toggleFarmerMode } = useSitePreferences();
-  const [open, setOpen] = useState(false);
   const urdu = lang === "ur";
   const openVoice = () => window.dispatchEvent(new CustomEvent("leafsense-open-voice"));
 
-  const sidebar = (
-    <>
-      <Link href="/" className="lx-brand" dir="ltr">
-        <span className="lx-brand-mark"><Sprout size={19} /></span>
-        <span>LeafSense<em>AI</em></span>
-      </Link>
-      <nav className="lx-dash-nav" aria-label="Dashboard">
-        {NAV.map((item, i) => {
-          const Icon = item.icon;
-          const active = pathname === item.href && i < 4;
-          return (
-            <Link key={`${item.en}-${i}`} href={item.href} className={active ? "on" : ""}
-              aria-current={active ? "page" : undefined} onClick={() => setOpen(false)}>
-              <Icon size={18} aria-hidden="true" /> {urdu ? item.ur : item.en}
-            </Link>
-          );
-        })}
-        <button type="button" onClick={openVoice}><Mic size={18} /> {urdu ? "وائس اسسٹنٹ" : "Voice Assistant"}</button>
-        <button type="button" onClick={toggleFarmerMode} aria-pressed={farmerMode} className={farmerMode ? "on" : ""}>
-          <Leaf size={18} /> {urdu ? "کسان موڈ" : "Farmer Mode"}
-        </button>
-      </nav>
-      <div className="lx-dash-side-foot">
-        <Badge variant={configured ? "success" : "warning"}>{configured ? "Account connected" : "Demo mode"}</Badge>
-        <p>{configured ? "Scans sync to your account history." : "Accounts not connected — data stays on this device."}</p>
-      </div>
-    </>
-  );
-
   return (
-    <div className="lx-dash" dir={urdu ? "rtl" : "ltr"}>
-      <aside className="lx-dash-sidebar">{sidebar}</aside>
-      {open && (
-        <div className="lx-dash-drawer" role="dialog" aria-modal="true" aria-label="Dashboard navigation">
-          <button type="button" className="lx-dash-close" aria-label="Close navigation" onClick={() => setOpen(false)}><X size={22} /></button>
-          {sidebar}
-        </div>
-      )}
-      <div className="lx-dash-main">
-        <header className="lx-dash-topbar">
-          <button type="button" className="lx-burger lx-dash-burger" aria-label="Open dashboard navigation"
-            aria-expanded={open} onClick={() => setOpen(true)}><Menu size={22} /></button>
+    <SidebarProvider>
+      <Sidebar collapsible="icon" dir={urdu ? "rtl" : "ltr"}>
+        <SidebarHeader>
+          <Link href="/" className="lx-brand" dir="ltr" style={{ color: "#fff", padding: "6px 8px" }}>
+            <span className="lx-brand-mark"><Sprout size={19} /></span>
+            <span>LeafSense<em>AI</em></span>
+          </Link>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupLabel>{urdu ? "پلیٹ فارم" : "Platform"}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {NAV.map((item, i) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.href && i < 4;
+                  return (
+                    <SidebarMenuItem key={`${item.en}-${i}`}>
+                      <SidebarMenuButton asChild isActive={active} tooltip={item.en} className="min-h-11 text-[14.5px] font-semibold">
+                        <Link href={item.href} aria-current={active ? "page" : undefined}>
+                          <Icon /> <span>{urdu ? item.ur : item.en}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+                <SidebarMenuItem>
+                  <SidebarMenuButton onClick={openVoice} tooltip="Voice Assistant" className="min-h-11 text-[14.5px] font-semibold">
+                    <Mic /> <span>{urdu ? "وائس اسسٹنٹ" : "Voice Assistant"}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton onClick={toggleFarmerMode} isActive={farmerMode} tooltip="Farmer Mode" className="min-h-11 text-[14.5px] font-semibold">
+                    <Leaf /> <span>{urdu ? "کسان موڈ" : "Farmer Mode"}</span>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter>
+          <div className="lx-dash-side-foot" style={{ marginTop: 0 }}>
+            <Badge variant={configured ? "success" : "warning"}>{configured ? "Account connected" : "Demo mode"}</Badge>
+            <p>{configured ? "Scans sync to your account history." : "Accounts not connected — data stays on this device."}</p>
+          </div>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip="Account" className="min-h-11 font-semibold">
+                <Link href="/auth"><Settings /> <span>{user ? "Account" : "Sign in"}</span></Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </Sidebar>
+      <SidebarInset dir={urdu ? "rtl" : "ltr"}>
+        <header className="lx-dash-topbar" style={{ top: 78 }}>
+          <SidebarTrigger className="size-11" aria-label="Toggle sidebar" />
+          <Separator orientation="vertical" className="h-6" />
           <div>
-            <strong>{urdu ? "کسان ڈیش بورڈ" : "Farmer Dashboard"}</strong>
+            <Breadcrumb>
+              <BreadcrumbList>
+                <BreadcrumbItem><BreadcrumbLink asChild><Link href="/">LeafSense</Link></BreadcrumbLink></BreadcrumbItem>
+                <BreadcrumbSeparator />
+                <BreadcrumbItem><BreadcrumbPage>{urdu ? "ڈیش بورڈ" : "Dashboard"}</BreadcrumbPage></BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
             <span>{user ? user.email : configured ? "Signed out" : "On-device mode"}</span>
           </div>
           <div className="lx-dash-top-actions">
@@ -93,7 +122,7 @@ export default function DashboardShell({ children }) {
           </div>
         </header>
         <div className="lx-dash-content">{children}</div>
-      </div>
-    </div>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

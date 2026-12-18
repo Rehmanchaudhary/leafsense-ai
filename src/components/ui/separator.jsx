@@ -1,30 +1,27 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+"use client"
 
-/* shadcn/ui-style Separator. orientation: "horizontal" (default) |
- * "vertical". Decorative by default (aria-hidden); pass
- * decorative={false} to expose it as a separator landmark.
- * Styling: .ui-separator* in globals.css. */
-const Separator = React.forwardRef(function Separator(
-  { className, orientation = "horizontal", decorative = true, ...props },
-  ref
-) {
+import * as React from "react"
+import { cn } from "cn"
+import { Separator as SeparatorPrimitive } from "radix-ui"
+
+function Separator({
+  className,
+  orientation = "horizontal",
+  decorative = true,
+  ...props
+}) {
   return (
-    <div
-      ref={ref}
-      role={decorative ? undefined : "separator"}
-      aria-hidden={decorative || undefined}
-      aria-orientation={decorative ? undefined : orientation}
-      data-orientation={orientation}
+    <SeparatorPrimitive.Root
+      data-slot="separator"
+      decorative={decorative}
+      orientation={orientation}
       className={cn(
-        "ui-separator",
-        orientation === "vertical" ? "ui-separator--vertical" : "ui-separator--horizontal",
+        "shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px",
         className
       )}
-      data-slot="separator"
       {...props}
     />
-  );
-});
+  )
+}
 
-export { Separator };
+export { Separator }

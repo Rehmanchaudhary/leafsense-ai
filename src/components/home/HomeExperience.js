@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { useSitePreferences } from "@/components/SitePreferences";
 import ProductShowcaseVideo from "@/components/home/ProductShowcaseVideo";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 const GreenhouseScene = dynamic(() => import("@/components/GreenhouseScene"), {
   ssr: false,
@@ -64,7 +65,6 @@ export default function HomeExperience() {
   const { lang, farmerMode, toggleFarmerMode } = useSitePreferences();
   const urdu = lang === "ur";
   const [feature, setFeature] = useState(FEATURES[0]);
-  const [faq, setFaq] = useState(0);
   const [sceneHeight, setSceneHeight] = useState(null);
   const openVoice = () => window.dispatchEvent(new CustomEvent("leafsense-open-voice"));
 
@@ -299,16 +299,14 @@ export default function HomeExperience() {
             <h2>{urdu ? "سوالات، واضح جوابات" : "Questions, Answered Plainly"}</h2>
             <img className="lx-faq-img" src="/images/moss-branch.webp" alt={urdu ? "کائی والی شاخ پر نئی کونپلیں" : "Fresh shoots on a moss-covered branch"} width="1600" height="900" loading="lazy" />
           </div>
-          <div className="lx-faq-list">
+          <Accordion type="single" collapsible defaultValue="faq-0" className="lx-faq-list">
             {FAQS.map(([enQ, urQ, enA, urA], i) => (
-              <div key={enQ} className={`lx-faq-item ${faq === i ? "open" : ""}`}>
-                <button type="button" aria-expanded={faq === i} aria-controls={`lx-faq-${i}`} onClick={() => setFaq(faq === i ? -1 : i)}>
-                  {urdu ? urQ : enQ}<span aria-hidden="true">{faq === i ? "−" : "+"}</span>
-                </button>
-                {faq === i && <p id={`lx-faq-${i}`}>{urdu ? urA : enA}</p>}
-              </div>
+              <AccordionItem key={enQ} value={`faq-${i}`} className="lx-faq-item">
+                <AccordionTrigger className="lx-faq-trigger">{urdu ? urQ : enQ}</AccordionTrigger>
+                <AccordionContent className="lx-faq-content">{urdu ? urA : enA}</AccordionContent>
+              </AccordionItem>
             ))}
-          </div>
+          </Accordion>
         </div>
       </section>
 

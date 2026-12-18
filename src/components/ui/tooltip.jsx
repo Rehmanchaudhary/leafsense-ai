@@ -1,63 +1,56 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+"use client"
 
-/* shadcn/ui-style Tooltip (CSS-driven, no portal): content appears on
- * hover and on keyboard focus of the trigger. Keep tooltip text short
- * and non-essential — it is a hint, never the only label.
- *
- *   <Tooltip>
- *     <TooltipTrigger asChild><Button>…</Button></TooltipTrigger>
- *     <TooltipContent side="top">Hint text</TooltipContent>
- *   </Tooltip>
- *
- * side: top (default) | bottom | left | right.
- * Styling: .ui-tooltip* in globals.css. */
-function TooltipProvider({ children }) {
-  return <>{children}</>;
+import * as React from "react"
+import { cn } from "cn"
+import { Tooltip as TooltipPrimitive } from "radix-ui"
+
+function TooltipProvider({
+  delayDuration = 0,
+  ...props
+}) {
+  return (
+    <TooltipPrimitive.Provider
+      data-slot="tooltip-provider"
+      delayDuration={delayDuration}
+      {...props}
+    />
+  )
 }
 
-const Tooltip = React.forwardRef(function Tooltip({ className, ...props }, ref) {
-  return <span ref={ref} className={cn("ui-tooltip", className)} data-slot="tooltip" {...props} />;
-});
+function Tooltip({
+  ...props
+}) {
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+}
 
-const TooltipTrigger = React.forwardRef(function TooltipTrigger(
-  { asChild = false, className, ...props },
-  ref
-) {
-  if (asChild) {
-    const child = React.Children.only(props.children);
-    const { children, ...rest } = props;
-    return React.cloneElement(child, {
-      ...rest,
-      ref,
-      className: cn("ui-tooltip-trigger", className, child.props.className),
-    });
-  }
+function TooltipTrigger({
+  ...props
+}) {
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />
+}
+
+function TooltipContent({
+  className,
+  sideOffset = 0,
+  children,
+  ...props
+}) {
   return (
-    <button
-      ref={ref}
-      type="button"
-      className={cn("ui-tooltip-trigger", className)}
-      data-slot="tooltip-trigger"
-      {...props}
-    />
-  );
-});
+    <TooltipPrimitive.Portal>
+      <TooltipPrimitive.Content
+        data-slot="tooltip-content"
+        sideOffset={sideOffset}
+        className={cn(
+          "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-md bg-foreground px-3 py-1.5 text-xs text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
+          className
+        )}
+        {...props}
+      >
+        {children}
+        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
+      </TooltipPrimitive.Content>
+    </TooltipPrimitive.Portal>
+  )
+}
 
-const TooltipContent = React.forwardRef(function TooltipContent(
-  { className, side = "top", ...props },
-  ref
-) {
-  return (
-    <span
-      ref={ref}
-      role="tooltip"
-      data-side={side}
-      className={cn("ui-tooltip-content", `ui-tooltip-content--${side}`, className)}
-      data-slot="tooltip-content"
-      {...props}
-    />
-  );
-});
-
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }

@@ -1,5 +1,16 @@
-import { cn } from "@/lib/utils";
-function Skeleton({ className, ...props }) {
-  return <div className={cn("animate-pulse rounded-2xl bg-[#e9ede1]", className)} {...props} />;
+import { cn } from "cn"
+
+function Skeleton({
+  className,
+  ...props
+}) {
+  return (
+    <div
+      data-slot="skeleton"
+      className={cn("animate-pulse rounded-md bg-accent", className)}
+      {...props}
+    />
+  )
 }
-export { Skeleton };
+
+export { Skeleton }
