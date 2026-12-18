@@ -471,3 +471,17 @@ html[data-farmer-mode="true"] .lx-btn-dark,html[data-farmer-mode="true"] .lx-btn
 [data-sidebar="menu-button"][data-active="true"]{background:#b8eb50;color:#0d2117}
 [data-sidebar="group-label"]{color:#8fa696}
 .lx-dash-topbar [data-slot="breadcrumb-list"]{flex-wrap:nowrap;white-space:nowrap}
+
+/* Contrast + panel fit fixes */
+[data-sidebar="menu-button"]{background:transparent}
+[data-sidebar="menu-button"]:hover{background:rgba(255,255,255,.1);color:#fff}
+[data-sidebar="menu-button"][data-active="true"]{background:#b8eb50;color:#0d2117}
+.lx-dash-topbar [data-slot="breadcrumb-link"]{white-space:nowrap;overflow:visible}
+.lx-dash-topbar [data-slot="breadcrumb-item"]{overflow:visible}
+.voice-panel{max-height:calc(100dvh - 110px)!important;overflow-y:auto!important;bottom:96px!important}
+.voice-panel *{color:inherit}
+.voice-panel p,.voice-panel small,.voice-panel span{color:#3d4f43}
+.voice-panel .msg.user,.voice-panel .msg.user *{color:#fff}
+.voice-panel .btn,.voice-panel .btn *{color:#fff}
+.voice-panel .btn.ghost,.voice-panel .btn.ghost *{color:#123b27}
+.voice-panel .lang-toggle button.on{color:#fff!important}
