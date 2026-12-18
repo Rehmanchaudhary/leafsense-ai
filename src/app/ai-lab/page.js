@@ -422,14 +422,6 @@ export default function AiLabPage() {
             <div className="kv"><span>Most relevant to Punjab farming</span><b>Tomato (10 classes) · Potato (3) · Corn / maize (4) · Pepper bell (2) · Orange / citrus (1) · Grape (4) · Peach (2) · Squash (1) · Strawberry (2)</b></div>
             <div className="kv"><span>In the dataset, less locally relevant</span><b>Apple (4) · Cherry (2) · Blueberry (1) · Raspberry (1) · Soybean (1)</b></div>
             <div className="kv"><span>Not supported yet</span><b>Wheat, rice, cotton and sugarcane are NOT supported — the model has never seen them and will reject or misclassify such leaves. Adding Punjab staple crops needs a labelled field dataset.</b></div>
-            <h3 style={{ margin: "16px 0 8px" }}>Roadmap for the missing crops <Badge variant="outline">planned — not built yet</Badge></h3>
-            <ol style={{ paddingLeft: 20, display: "grid", gap: 8 }}>
-              <li><b>Field-validate the current 38 classes first</b> on independently collected, expert-labelled field photos — that result decides how much of the lab-photo accuracy survives real backgrounds, light and early symptoms.</li>
-              <li><b>Collect a labelled Punjab field dataset</b> for wheat, rice, cotton and sugarcane: farmer consent, expert-verified labels, varied districts, seasons, growth stages, backgrounds and phone cameras — documented with its own datasheet.</li>
-              <li><b>Split without leakage:</b> group by plant/field (never by photo) so near-duplicates cannot cross train/test, and keep a held-out field test set that training and calibration never touch.</li>
-              <li><b>Retrain and re-measure everything:</b> per-class precision/recall/F1, confusion pairs, threshold curve and out-of-distribution rejection on the field test set, published as a new model version with a new model card.</li>
-              <li><b>Ship only what is measured:</b> until a crop passes that evaluation, the app keeps saying it is not supported instead of guessing — a wrong confident answer on a staple crop is worse than an honest rejection.</li>
-            </ol>
           </CardContent>
         </Card>
 

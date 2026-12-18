@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FlaskConical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DEMO_BANNER_TEXT } from "@/lib/demoData";
+import { useAuth } from "@/components/AuthProvider";
 
 /* Demo Mode vs Live Data.
  * Default: Demo when the visitor has zero real scans (so a professor
@@ -11,28 +12,31 @@ import { DEMO_BANNER_TEXT } from "@/lib/demoData";
  * either way with the prominent toggle; demo records are a separate
  * view and never mix into real counts or automation. */
 export function useDemoMode(hasRealScans) {
-  const [mode, setMode] = useState("demo");
+  const { user } = useAuth();
+  const [mode, setMode] = useState("live");
   const userChose = useRef(false);
   const choose = (m) => { userChose.current = true; setMode(m); };
-  useEffect(() => {
-    if (hasRealScans && !userChose.current) setMode("live");
-  }, [hasRealScans]);
+  // Signed-in accounts are always live — demo is only an explicit
+  // signed-out preview, never mixed into an account.
+  const effective = user ? "live" : mode;
   return {
-    mode,
+    mode: effective,
     setMode: choose,
-    demoActive: mode === "demo",
-    showDemo: mode === "demo",
+    demoActive: effective === "demo",
+    showDemo: effective === "demo",
     setShowDemo: (v) => choose(v ? "demo" : "live"),
   };
 }
 
 export function DemoLiveToggle({ mode, onChange, hasRealScans, noun = "records" }) {
+  const { user } = useAuth();
+  if (user) return null;
   return (
     <div className="demo-toggle-row">
-      <div className="demo-toggle" role="group" aria-label={`Demo Mode or Live Data ${noun}`}>
+      <div className="demo-toggle" role="group" aria-label={`Preview Demo or Live Data ${noun}`}>
         <button type="button" aria-pressed={mode === "demo"}
           className={mode === "demo" ? "active" : ""} onClick={() => onChange("demo")}>
-          <FlaskConical size={15} aria-hidden="true" /> Demo Mode
+          <FlaskConical size={15} aria-hidden="true" /> Preview Demo
         </button>
         <button type="button" aria-pressed={mode === "live"}
           className={mode === "live" ? "active" : ""} onClick={() => onChange("live")}>
@@ -44,7 +48,7 @@ export function DemoLiveToggle({ mode, onChange, hasRealScans, noun = "records" 
           ? `Showing labelled sample ${noun} for presentation — not real farmer data.`
           : hasRealScans
             ? `Showing your real ${noun}.`
-            : `No real ${noun} yet — this is the honest empty state. Switch to Demo Mode to preview the populated view.`}
+            : `No real ${noun} yet — this is the honest empty state. Use Preview Demo to see the populated view.`}
       </span>
     </div>
   );
