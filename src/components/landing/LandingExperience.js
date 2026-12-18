@@ -80,9 +80,9 @@ function ScenePoster() {
 
 const T = {
   en: {
-    eyebrow: "Trusted on-device AI, right at your fingertips",
-    h1a: "Crop Health.", h1b: "Made Simple.",
-    lede: "Scan a leaf, verify confidence, and get field-ready treatment guidance — even offline, in English or Urdu.",
+    eyebrow: "Intelligent Crop Health & AI-Powered Diagnosis",
+    h1a: "Grow Smarter.", h1b: "Diagnose Better.",
+    lede: "Understand your crop health with on-device AI, confidence-verified diagnosis and actionable field guidance — even offline, in English or Urdu.",
     scan: "Scan a leaf", upload: "Upload a leaf image", lab: "See the AI Lab",
     actionNote: "Opens the real scanner: one clear leaf photo, checked on your device before diagnosis.",
     pills: ["On-device privacy", "Confidence gated", "Urdu voice assistant"],
@@ -99,9 +99,9 @@ const T = {
       ["Weather Risk", "Transparent outbreak score", "/dashboard"],
     ],
     bentoEyebrow: "Platform modules",
-    bentoH: "Everything Your Crop Needs.",
+    bentoH: "Intelligence for Every Stage of Crop Health.",
     bentoSub: "One honest platform around a single field moment: a farmer, a phone, and a leaf that needs a trustworthy answer. Every module below links to the real feature — simulations and previews are labelled as such.",
-    howEyebrow: "How it works", howH: "Diagnose In 3 Simple Steps.",
+    howEyebrow: "How it works", howH: "From One Leaf to a Confident Decision.",
     steps: [
       ["01", "Snap or Upload", "Capture one clear crop leaf or upload an existing image. A photo-quality check confirms the leaf fills the frame before any diagnosis."],
       ["02", "Verify Confidence", "The on-device model shows its prediction and confidence. Below the 0.70 gate the scan is rejected with retake guidance — never guessed."],
@@ -124,13 +124,13 @@ const T = {
     videoSoon: "Product video coming soon",
     videoNote: "This space is reserved for the official LeafSense AI product film. No placeholder video is embedded.",
     faqEyebrow: "Questions", faqH: "Answers, Without the Guesswork.",
-    ctaH: "Ready to Make Smarter Crop Decisions?",
+    ctaH: "Give Your Crops a Smarter Future.",
     ctaSub: "Start with one leaf photo. Get a confidence-checked diagnosis and treatment guidance you can act on today.",
     ctaScan: "Scan a Leaf", ctaFarmer: "Try Farmer Mode",
   },
   ur: {
-    eyebrow: "قابلِ اعتماد آلہ پر موجود اے آئی، آپ کی انگلیوں پر",
-    h1a: "فصل کی صحت۔", h1b: "آسان بنا دی گئی۔",
+    eyebrow: "ذہین فصل صحت اور اے آئی تشخیص",
+    h1a: "سمجھداری سے اگائیں۔", h1b: "بہتر تشخیص کریں۔",
     lede: "پتا اسکین کریں، اعتماد کی تصدیق کریں، اور کھیت کے لیے تیار علاج کی رہنمائی حاصل کریں — آف لائن بھی، اردو یا انگریزی میں۔",
     scan: "پتا اسکین کریں", upload: "پتے کی تصویر اپ لوڈ کریں", lab: "اے آئی لیب دیکھیں",
     actionNote: "اصل اسکینر کھلتا ہے: پتے کی ایک واضح تصویر، تشخیص سے پہلے آپ کے آلہ پر جانچی جاتی ہے۔",
@@ -148,7 +148,7 @@ const T = {
       ["موسم کا خطرہ", "شفاف وبا اسکور", "/dashboard"],
     ],
     bentoEyebrow: "پلیٹ فارم ماڈیولز",
-    bentoH: "آپ کی فصل کو جو کچھ چاہیے۔",
+    bentoH: "فصل صحت کے ہر مرحلے کے لیے ذہانت۔",
     bentoSub: "ایک ایماندار پلیٹ فارم، کھیت کے ایک لمحے کے گرد: کسان، موبائل، اور ایک پتا جسے قابلِ اعتماد جواب چاہیے۔ ہر ماڈیول اصل فیچر سے منسلک ہے — سمیولیشن اور پیش نظارہ واضح لیبل کے ساتھ۔",
     howEyebrow: "طریقہ کار", howH: "3 آسان مراحل میں تشخیص۔",
     steps: [
@@ -173,7 +173,7 @@ const T = {
     videoSoon: "پروڈکٹ ویڈیو جلد آ رہی ہے",
     videoNote: "یہ جگہ سرکاری لیف سینس اے آئی پروڈکٹ فلم کے لیے مخصوص ہے۔ کوئی جعلی ویڈیو شامل نہیں۔",
     faqEyebrow: "سوالات", faqH: "جوابات، اندازے کے بغیر۔",
-    ctaH: "سمجھدار فصل فیصلے کرنے کے لیے تیار ہیں؟",
+    ctaH: "اپنی فصلوں کو سمجھدار مستقبل دیں۔",
     ctaSub: "پتے کی ایک تصویر سے آغاز کریں۔ اعتماد سے جانچی گئی تشخیص اور آج ہی قابلِ عمل علاج رہنمائی حاصل کریں۔",
     ctaScan: "پتا اسکین کریں", ctaFarmer: "کسان موڈ آزمائیں",
   },
@@ -274,10 +274,21 @@ export default function LandingExperience() {
   /* Choose the scene height once, before first mount, so the existing
    * component mounts a single time and is never remounted by resizing. */
   useEffect(() => {
-    setSceneHeight(window.innerWidth < 640 ? 320 : 520);
+    setSceneHeight(window.innerWidth < 640 ? 320 : 460);
   }, []);
 
   const openVoice = () => window.dispatchEvent(new CustomEvent("leafsense-open-voice"));
+  const [showcase, setShowcase] = useState("scan");
+
+  useEffect(() => {
+    const els = document.querySelectorAll(".ls-reveal");
+    if (!("IntersectionObserver" in window)) { els.forEach((e) => e.classList.add("in")); return; }
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [lang, farmerMode]);
 
   return (
     <main className="ls-landing" dir={urdu ? "rtl" : "ltr"} lang={urdu ? "ur" : "en"}>
@@ -293,9 +304,9 @@ export default function LandingExperience() {
               <Link href="/scan" className="ls-btn ls-btn-primary ls-btn-lg">
                 <Camera size={19} aria-hidden="true" /> {t.scan}
               </Link>
-              <Link href="/scan" className="ls-btn ls-btn-ghost ls-btn-lg">
-                <Upload size={19} aria-hidden="true" /> {t.upload}
-              </Link>
+              <a href="#platform" className="ls-btn ls-btn-ghost ls-btn-lg">
+                {urdu ? "پلیٹ فارم دیکھیں" : "Explore the Platform"}
+              </a>
               <Link href="/ai-lab" className="ls-action-link">{t.lab} <ArrowRight size={16} aria-hidden="true" /></Link>
               <p className="ls-action-note ls-secondary">{t.actionNote}</p>
             </div>
@@ -325,7 +336,22 @@ export default function LandingExperience() {
           </div>
 
           <div className="ls-hero-visual">
-            <div className="ls-scene-frame">
+            <figure className="ls-hero-leaf">
+              <img src="/images/leaf-hero.webp" alt="Fresh tomato leaf with water droplets" width="1600" height="1000" fetchPriority="high" />
+              <span className="ls-leaf-scan" aria-hidden="true" />
+              <figcaption className="ls-float-panel ls-float-confidence">
+                <Gauge size={17} aria-hidden="true" />
+                <span><b dir="ltr">0.70</b><small>{urdu ? "اعتماد کی حد" : "confidence gate"}</small></span>
+              </figcaption>
+              <figcaption className="ls-float-panel ls-float-ring">
+                <svg viewBox="0 0 64 64" className="ls-ring" aria-hidden="true">
+                  <circle cx="32" cy="32" r="27" className="ls-ring-track" />
+                  <circle cx="32" cy="32" r="27" className="ls-ring-value" />
+                </svg>
+                <span><b dir="ltr">95.35%</b><small>{t.metricLabel}</small></span>
+              </figcaption>
+            </figure>
+            <div className="ls-scene-frame ls-scene-overlap">
               {sceneHeight === null ? <ScenePoster /> : <GreenhouseScene height={sceneHeight} />}
               <div className="ls-scene-caption">
                 <span><Radar size={15} aria-hidden="true" /> {t.sceneCaption}</span>
@@ -345,15 +371,62 @@ export default function LandingExperience() {
               : <Link key={title} href={href} className="ls-glimpse-card">{inner}</Link>;
           })}
         </div>
+        <div className="ls-marquee ls-secondary" aria-hidden="true">
+          <div className="ls-marquee-track">
+            {["Tomato","Potato","Corn","Grape","Apple","Pepper","Peach","Strawberry","Cherry","Soybean","Squash","Blueberry","Raspberry","Orange"].concat(["Tomato","Potato","Corn","Grape","Apple","Pepper","Peach","Strawberry","Cherry","Soybean","Squash","Blueberry","Raspberry","Orange"]).map((c,i)=>(<span key={i}><Leaf size={14} /> {c}</span>))}
+          </div>
+        </div>
       </section>
 
       {/* ---------- Bento modules ---------- */}
-      <section className="ls-section" id="modules">
+      <section className="ls-section" id="platform">
         <div className="ls-wrap">
           <div className="ls-sec-head">
             <span className="ls-eyebrow">{t.bentoEyebrow}</span>
             <h2>{t.bentoH}</h2>
             <p>{t.bentoSub}</p>
+          </div>
+
+          <div className="ls-stories">
+            <article className="ls-story ls-reveal">
+              <figure className="ls-story-media ls-arch">
+                <img src="/images/leaf-hero.webp" alt="Tomato leaf examined for disease" width="1600" height="1000" loading="lazy" />
+                <figcaption className="ls-float-panel"><ScanLine size={16} aria-hidden="true" /><span><b>{urdu ? "لیف اسکینر" : "Leaf Scanner"}</b><small>38 {urdu ? "اقسام · آلہ پر" : "classes · on-device"}</small></span></figcaption>
+              </figure>
+              <div className="ls-story-copy">
+                <span className="ls-story-kicker">01 — {urdu ? "تشخیص" : "Diagnose"}</span>
+                <h3>{urdu ? "ایک تصویر۔ آلہ پر جواب۔" : "One photo. An answer on the device."}</h3>
+                <p>{urdu ? "پتے کی تصویر لیں؛ معیار جانچ، اعتماد کی حد اور تصدیق شدہ علاج رہنمائی — بغیر تصویر اپ لوڈ کیے۔" : "Photograph a leaf and the model answers in your browser — photo-quality check, confidence gate and verified treatment guidance, without uploading the image."}</p>
+                <Link href="/scan" className="ls-btn ls-btn-primary">{t.scan} <ArrowRight size={16} aria-hidden="true" /></Link>
+              </div>
+            </article>
+            <article className="ls-story ls-story-flip ls-reveal">
+              <figure className="ls-story-media">
+                <img src="/images/field-aerial.webp" alt="Aerial view of green crop rows at sunrise" width="1600" height="900" loading="lazy" />
+                <figcaption className="ls-float-panel"><Radar size={16} aria-hidden="true" /><span><b>{urdu ? "روبوٹک اسکاؤٹ" : "Robotic Scout"}</b><small>{urdu ? "لیبل شدہ سمیولیشن" : "labelled simulation"}</small></span></figcaption>
+              </figure>
+              <div className="ls-story-copy">
+                <span className="ls-story-kicker">02 — {urdu ? "نگرانی" : "Monitor"}</span>
+                <h3>{urdu ? "ہر قطار پر نظر، بیماری سے پہلے۔" : "Every row watched, before disease spreads."}</h3>
+                <p>{urdu ? "ڈرون اور روور کی سمیولیشن مشترکہ انفیکشن نقشہ بناتی ہے؛ موسم کا خطرہ اسکور بتاتا ہے کب زیادہ چوکنا رہنا ہے۔" : "A simulated drone and rover build one infection map of the greenhouse, while the transparent weather-risk score tells you when to scout harder."}</p>
+                <div className="ls-story-actions">
+                  <Link href="/scout" className="ls-btn ls-btn-primary">{t.sceneLink} <ArrowRight size={16} aria-hidden="true" /></Link>
+                  <Link href="/dashboard" className="ls-action-link">{urdu ? "موسم کا خطرہ" : "Weather risk"} <ArrowRight size={15} aria-hidden="true" /></Link>
+                </div>
+              </div>
+            </article>
+            <article className="ls-story ls-reveal">
+              <figure className="ls-story-media ls-arch">
+                <img src="/images/moss-branch.webp" alt="Moss-covered branch with fresh green shoots in morning light" width="1600" height="900" loading="lazy" />
+                <figcaption className="ls-float-panel"><Mic size={16} aria-hidden="true" /><span><b>{urdu ? "اردو وائس اسسٹنٹ" : "Urdu Voice Assistant"}</b><small>{urdu ? "آواز سے پوچھیں، جواب سنیں" : "ask by voice, hear the answer"}</small></span></figcaption>
+              </figure>
+              <div className="ls-story-copy">
+                <span className="ls-story-kicker">03 — {urdu ? "رہنمائی" : "Guide"}</span>
+                <h3>{urdu ? "اپنی زبان میں، کھیت میں کھڑے ہو کر۔" : "In your language, standing in the field."}</h3>
+                <p>{urdu ? "اردو یا انگریزی میں آواز سے پوچھیں؛ جوابات تصدیق شدہ معلوماتی ذخیرے سے آتے ہیں اور بول کر سنائے جاتے ہیں۔" : "Ask by voice in Urdu or English. Answers are grounded in the verified treatment knowledge base and spoken aloud — built for hands busy in the field."}</p>
+                <button type="button" className="ls-btn ls-btn-primary" onClick={openVoice}><Mic size={17} aria-hidden="true" /> {urdu ? "وائس اسسٹنٹ کھولیں" : "Open voice assistant"}</button>
+              </div>
+            </article>
           </div>
           <div className="ls-bento">
             {MODULES.map((m) => {
@@ -462,6 +535,65 @@ export default function LandingExperience() {
         </div>
       </section>
 
+
+      {/* ---------- Real product showcase ---------- */}
+      <section className="ls-section ls-showcase" id="showcase">
+        <div className="ls-wrap">
+          <div className="ls-sec-head">
+            <span className="ls-eyebrow">{urdu ? "اصل پروڈکٹ" : "Real product"}</span>
+            <h2>{urdu ? "اصل ایپلیکیشن، جیسی ہے۔" : "The actual application, as it runs."}</h2>
+            <p>{urdu ? "یہ اسکرین شاٹس چلتی ہوئی لیف سینس ایپ سے لیے گئے ہیں — کوئی بناوٹی ڈیش بورڈ نہیں۔" : "These are genuine captures from the running LeafSense application — no invented dashboard, no staged data."}</p>
+          </div>
+          <div className="ls-showcase-tabs" role="tablist" aria-label={urdu ? "پروڈکٹ اسکرینیں" : "Product screens"}>
+            {[["scan", urdu ? "لیف اسکینر" : "Leaf Scanner", "/scan"],["ailab", urdu ? "اے آئی لیب" : "AI Lab", "/ai-lab"],["scout", urdu ? "روبوٹک اسکاؤٹ" : "Robotic Scout", "/scout"]].map(([key,label])=>(
+              <button key={key} type="button" role="tab" aria-selected={showcase===key} className={showcase===key?"on":""} onClick={()=>setShowcase(key)}>{label}</button>
+            ))}
+          </div>
+          <figure className="ls-showcase-stage ls-reveal">
+            <img key={showcase} src={`/images/showcase-${showcase}.webp`} alt={urdu ? "لیف سینس ایپ اسکرین" : "LeafSense application screen"} width="1200" height="806" loading="lazy" />
+            <figcaption className="ls-float-panel">
+              <BadgeCheck size={16} aria-hidden="true" />
+              <span><b>{showcase==="scan" ? (urdu?"اسکینر":"Scanner") : showcase==="ailab" ? (urdu?"ماڈل شفافیت":"Model transparency") : (urdu?"سمیولیشن":"Simulation")}</b>
+              <small>{showcase==="scout" ? (urdu?"لیبل شدہ سمیولیشن":"labelled simulation") : (urdu?"براہ راست چلتی ایپ":"live running app")}</small></span>
+              <Link href={showcase==="scan"?"/scan":showcase==="ailab"?"/ai-lab":"/scout"}>{urdu?"کھولیں":"Open"} <ArrowRight size={14} aria-hidden="true" /></Link>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      {/* ---------- AI transparency + insights ---------- */}
+      <section className="ls-section ls-transparency" id="transparency">
+        <div className="ls-wrap">
+          <div className="ls-sec-head ls-sec-head-light">
+            <span className="ls-eyebrow ls-eyebrow-lime">{urdu ? "اے آئی شفافیت" : "AI transparency"}</span>
+            <h2>{urdu ? "ناپی گئی کارکردگی۔ واضح حدود۔" : "Measured performance. Stated limits."}</h2>
+            <p>{urdu ? "کم اعتماد اسکین مسترد کر دیے جاتے ہیں اور دوبارہ تصویر کی رہنمائی دی جاتی ہے — اندازہ کبھی پیش نہیں کیا جاتا۔" : "Low-confidence scans are rejected with retake guidance. A guess is never presented as a diagnosis."}</p>
+          </div>
+          <div className="ls-insights">
+            {[["95.35%", urdu?"پلانٹ ولیج آزمائشی درستگی":"PlantVillage held-out accuracy"],["10,948", urdu?"غیر دیکھی آزمائشی تصاویر":"unseen test images"],["38", urdu?"فصل بیماری اقسام":"crop–disease classes"],["0.70", urdu?"اعتماد قبولیت حد":"confidence acceptance gate"],["14", urdu?"شامل انواع":"supported species"]].map(([n,label])=>(
+              <div key={label} className="ls-insight ls-reveal"><strong dir="ltr">{n}</strong><span>{label}</span></div>
+            ))}
+          </div>
+          <div className="ls-reject-row">
+            <article className="ls-reject-card">
+              <ShieldCheck size={22} aria-hidden="true" />
+              <h3>{urdu ? "مسترد، اندازہ نہیں" : "Rejected — never guessed"}</h3>
+              <p>{urdu ? "دھندلی، غیر پتے والی یا کم اعتماد تصاویر واضح وجہ کے ساتھ واپس کی جاتی ہیں۔" : "Blurry, non-leaf or low-confidence photos come back with a clear reason and retake guidance."}</p>
+            </article>
+            <article className="ls-reject-card">
+              <FlaskConical size={22} aria-hidden="true" />
+              <h3>{urdu ? "کھیت میں تصدیق باقی" : "Field validation pending"}</h3>
+              <p>{urdu ? "درستگی کنٹرول شدہ پس منظر پر ناپی گئی ہے؛ گندم، چاول، کپاس اور گنا ابھی شامل نہیں۔" : "Accuracy is measured on controlled backgrounds. Wheat, rice, cotton and sugarcane are not supported yet — stated plainly, not hidden."}</p>
+            </article>
+            <article className="ls-reject-card">
+              <Lock size={22} aria-hidden="true" />
+              <h3>{urdu ? "کوئی ایجاد شدہ خوراک نہیں" : "No invented dosage"}</h3>
+              <p>{urdu ? "علاج رہنمائی تصدیق شدہ ذخیرے سے آتی ہے؛ کیمیائی خوراک کبھی ایجاد نہیں کی جاتی۔" : "Treatment guidance comes from a verified knowledge base. Chemical dosage is never generated."}</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
       {/* ---------- Product video ---------- */}
       <section className="ls-section" id="video">
         <div className="ls-wrap ls-video-wrap">
@@ -482,6 +614,7 @@ export default function LandingExperience() {
               />
             ) : (
               <div className="ls-video-placeholder" role="img" aria-label={t.videoSoon}>
+                <img className="ls-video-poster" src="/images/field-aerial.webp" alt="" width="1600" height="900" loading="lazy" />
                 <span className="ls-video-play" aria-hidden="true"><Play size={30} /></span>
                 <strong>{t.videoSoon}</strong>
                 <p>{t.videoNote}</p>
