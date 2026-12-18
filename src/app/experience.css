@@ -514,3 +514,10 @@ html[data-farmer-mode="true"] .lx-btn-dark,html[data-farmer-mode="true"] .lx-btn
 .lx-chat-sheet{z-index:120!important}
 [data-slot="sheet-overlay"]{z-index:110}
 body:has(.lx-chat-sheet) .assistant-fabs,body:has(.lx-chat-sheet) .assistant-fab{opacity:0;pointer-events:none}
+.lx-chat-sheet .ap-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}
+.lx-chat-sheet .ap-chips::-webkit-scrollbar{display:none}
+.lx-chat-sheet .ap-chip{flex:0 0 auto}
+.lx-chat-log{flex:1 1 auto;min-height:0}
+.lx-chat-composer{flex:0 0 auto}
+.lx-dash-topbar>div{min-width:max-content}
+.lx-dash-topbar [data-slot="breadcrumb"]{min-width:max-content}
