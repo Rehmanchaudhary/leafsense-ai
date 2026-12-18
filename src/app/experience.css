@@ -485,3 +485,32 @@ html[data-farmer-mode="true"] .lx-btn-dark,html[data-farmer-mode="true"] .lx-btn
 .voice-panel .btn,.voice-panel .btn *{color:#fff}
 .voice-panel .btn.ghost,.voice-panel .btn.ghost *{color:#123b27}
 .voice-panel .lang-toggle button.on{color:#fff!important}
+
+/* shadcn Sheet chat/voice — full-height, mobile-safe */
+.lx-chat-sheet{background:#f7f9f4!important;font-family:var(--font-lx),system-ui,sans-serif;
+  width:min(430px,100vw)!important;max-width:100vw!important;height:100dvh;
+  display:flex;flex-direction:column;padding:22px 20px calc(20px + env(safe-area-inset-bottom));gap:14px}
+.lx-chat-head{padding:0;gap:10px}
+.lx-chat-sheet .lang-toggle{display:flex;background:#e9ede1;border-radius:999px;padding:3px}
+.lx-chat-sheet .lang-toggle button{flex:1;border:0;background:transparent;border-radius:999px;min-height:44px;
+  font:inherit;font-weight:700;color:#718075;cursor:pointer}
+.lx-chat-sheet .lang-toggle button.on{background:#168447;color:#fff}
+.lx-chat-log{flex:1;min-height:0}
+.lx-voice-scroll{flex:1;min-height:0}
+.lx-chat-sheet .msg{border-radius:18px;padding:13px 16px;line-height:1.65;font-size:14.5px}
+.lx-chat-sheet .msg.bot{background:#fff;border:1px solid #e2e6da;color:#17261c}
+.lx-chat-sheet .msg.user{background:#123b27;color:#fff}
+.lx-chat-sheet .ap-chips{display:flex;flex-wrap:wrap;gap:8px}
+.lx-chat-sheet .ap-chip{background:#fff;border:1px solid #d8ded0;color:#123b27;border-radius:999px;
+  padding:10px 15px;font:inherit;font-size:13.5px;font-weight:650;cursor:pointer;min-height:44px;text-align:start}
+.lx-chat-sheet .ap-chip:hover{background:#e5efe3}
+.lx-chat-composer{background:#fff;border:1px solid #d8ded0;border-radius:999px;min-height:56px;padding-inline:8px}
+.lx-chat-sheet .btn{background:#123b27;color:#fff;border:0;border-radius:999px;min-height:52px;font:inherit;font-weight:700;cursor:pointer}
+.lx-chat-sheet .btn.ghost{background:#fff;color:#123b27;border:1px solid #d8ded0}
+.lx-chat-sheet .voice-row{display:flex;gap:8px}
+.lx-chat-sheet .voice-row input{flex:1;min-width:0;background:#fff;border:1px solid #d8ded0;border-radius:999px;
+  min-height:52px;padding:12px 18px;font:inherit;color:#17261c}
+@media (max-width:520px){.lx-chat-sheet{width:100vw!important}}
+.lx-chat-sheet{z-index:120!important}
+[data-slot="sheet-overlay"]{z-index:110}
+body:has(.lx-chat-sheet) .assistant-fabs,body:has(.lx-chat-sheet) .assistant-fab{opacity:0;pointer-events:none}

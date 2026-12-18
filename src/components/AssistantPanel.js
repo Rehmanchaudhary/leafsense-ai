@@ -2,6 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getKbEntry } from "@/lib/kb";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { SendHorizonal, Sprout } from "lucide-react";
 
 /* Crop-health CHATBOT panel: text-only chat, English / Roman Urdu,
  * on every page. Voice lives in the separate VoiceAssistant panel;
@@ -192,44 +198,27 @@ export default function AssistantPanel({ open, onClose }) {
         .ap-msg-text{white-space:pre-wrap;word-break:break-word}
       `}</style>
 
-      {open && (
-        <div
-          className="voice-panel"
-          role="dialog"
-          aria-label={t.title}
-          onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
-          style={{
-            display: "flex", flexDirection: "column",
-            width: "min(400px, 92vw)",
-            maxHeight: "min(660px, calc(100dvh - 120px))",
-          }}
-        >
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-            <h3 style={{ margin: 0 }}>{t.title}</h3>
-            <button
-              className="btn small ghost"
-              onClick={onClose}
-              aria-label="Close chatbot"
-              style={{ padding: "4px 12px" }}
-            >✕</button>
-          </div>
-          <p className="sub" style={{ marginTop: 6 }}>{t.sub}</p>
+      <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+        <SheetContent side="right" className="lx-chat-sheet" aria-describedby={undefined}>
+          <SheetHeader className="lx-chat-head">
+            <div className="flex items-center gap-3">
+              <Avatar className="size-11"><AvatarFallback className="bg-[#123b27] text-white"><Sprout size={19} /></AvatarFallback></Avatar>
+              <SheetTitle className="text-xl font-bold text-[#17261c]">{t.title}</SheetTitle>
+            </div>
+            <SheetDescription className="text-left text-[#718075] leading-relaxed">{t.sub}</SheetDescription>
+          </SheetHeader>
 
           <div className="lang-toggle" role="group" aria-label="Language">
             <button className={lang === "en" ? "on" : ""} onClick={() => chooseLang("en")} aria-pressed={lang === "en"}>English</button>
             <button className={lang === "ur" ? "on" : ""} onClick={() => chooseLang("ur")} aria-pressed={lang === "ur"}>Roman Urdu</button>
           </div>
 
-          <p style={{ fontSize: 12.5, color: "var(--muted, #a7bfa4)", marginBottom: 8 }}>
+          <p style={{ fontSize: 12.5, color: "#718075", marginBottom: 8 }}>
             {lastScan ? t.lastScan(lastScan.label) : t.noScan}
           </p>
 
-          <div
-            className="voice-log"
-            ref={logRef}
-            aria-live="polite"
-            style={{ flex: 1, maxHeight: "none", minHeight: 120 }}
-          >
+          <ScrollArea className="lx-chat-log" >
+            <div ref={logRef} aria-live="polite" className="grid gap-3 pr-3">
             {log.length === 0 && (
               <div className="msg bot">
                 <span className="ap-msg-text">
@@ -250,7 +239,7 @@ export default function AssistantPanel({ open, onClose }) {
                         {m.sources.map((s, i) => (
                           <span key={s.url}>
                             {i > 0 ? " · " : ""}
-                            <a href={s.url} target="_blank" rel="noreferrer" style={{ color: "var(--lime, #a3e635)" }}>
+                            <a href={s.url} target="_blank" rel="noreferrer" style={{ color: "#168447" }}>
                               {s.name.split(" — ")[0]}
                             </a>
                           </span>
@@ -269,7 +258,8 @@ export default function AssistantPanel({ open, onClose }) {
                 <span className="ap-typing"><i /><i /><i /></span>
               </div>
             )}
-          </div>
+            </div>
+          </ScrollArea>
 
           <div className="ap-chips">
             {chips.map((chip) => (
@@ -279,8 +269,8 @@ export default function AssistantPanel({ open, onClose }) {
             ))}
           </div>
 
-          <div className="voice-row">
-            <input
+          <InputGroup className="lx-chat-composer">
+            <InputGroupInput
               ref={inputRef}
               value={input}
               maxLength={500}
@@ -289,12 +279,14 @@ export default function AssistantPanel({ open, onClose }) {
               placeholder={t.placeholder}
               aria-label={t.placeholder}
             />
-            <button className="btn small ghost" onClick={() => send(input)} disabled={busy || !input.trim()}>
-              {t.send}
-            </button>
-          </div>
-        </div>
-      )}
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton variant="default" size="icon-sm" onClick={() => send(input)} disabled={busy || !input.trim()} aria-label={t.send}>
+                <SendHorizonal size={16} />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </SheetContent>
+      </Sheet>
 
     </>
   );
