@@ -1,129 +1,80 @@
 "use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Leaf, Menu, ScanLine, Sprout, X } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
-import { DEMO_MODE_NOTICE } from "@/lib/supabase/config";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { useSitePreferences } from "@/components/SitePreferences";
 
 const LINKS = [
-  { href: "/scan", label: "Leaf Scan" },
-  { href: "/scout", label: "Robotic Scout" },
-  { href: "/reports", label: "Reports" },
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/ai-lab", label: "AI Lab" },
+  { href: "/", en: "Home", ur: "ہوم" },
+  { href: "/scan", en: "Scan Leaf", ur: "پتہ اسکین" },
+  { href: "/ai-lab", en: "AI Lab", ur: "اے آئی لیب" },
+  { href: "/scout", en: "Scout", ur: "اسکاؤٹ" },
+  { href: "/dashboard", en: "Dashboard", ur: "ڈیش بورڈ" },
+  { href: "/reports", en: "Reports", ur: "رپورٹس" },
 ];
 
 export default function Nav() {
   const pathname = usePathname();
+  const { configured, user, signOut } = useAuth();
+  const { lang, setLang, farmerMode, toggleFarmerMode } = useSitePreferences();
   const [open, setOpen] = useState(false);
-  const { configured, user, loading, signOut } = useAuth();
-
-  // Close the mobile menu whenever the route changes.
+  const urdu = lang === "ur";
+  useEffect(() => { setOpen(false); }, [pathname]);
   useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  const isCurrent = (href) => pathname === href || pathname?.startsWith(`${href}/`);
-  const initial = (user?.email || "?").trim().charAt(0).toUpperCase() || "?";
-
-  /* Auth area, three honest states:
-   *  - demo mode: "Sign in" + Demo pill linking to /auth, where the
-   *    full demo-mode notice explains accounts are not connected yet;
-   *  - signed out (connected): Sign in link;
-   *  - signed in: avatar initial + email + Sign out. */
-  const authDesktop = loading ? (
-    <span className="nav-auth-muted" aria-live="polite">Account…</span>
-  ) : user ? (
-    <span className="nav-user">
-      <Avatar aria-hidden="true" className="nav-avatar">
-        <AvatarFallback>{initial}</AvatarFallback>
-      </Avatar>
-      <span className="nav-user-email" title={user.email}>{user.email}</span>
-      <button type="button" className="nav-signout" onClick={() => signOut()}>
-        Sign out
-      </button>
-    </span>
-  ) : (
-    <Link
-      href="/auth"
-      className="nav-signin"
-      aria-current={isCurrent("/auth") ? "page" : undefined}
-      title={configured ? "Sign in to your farmer account" : DEMO_MODE_NOTICE}
-    >
-      Sign in
-      {!configured && <span className="nav-demo-pill">Demo</span>}
-    </Link>
-  );
-
-  const authMobile = loading ? (
-    <span className="nav-menu-auth">Account…</span>
-  ) : user ? (
-    <>
-      <span className="nav-menu-auth">
-        Signed in as {user.email}
-      </span>
-      <button
-        type="button"
-        className="nav-menu-signout"
-        onClick={() => {
-          setOpen(false);
-          signOut();
-        }}
-      >
-        Sign out
-      </button>
-    </>
-  ) : (
-    <Link href="/auth" aria-current={isCurrent("/auth") ? "page" : undefined}>
-      {configured
-        ? "Sign in / Sign up"
-        : "Sign in"}
-    </Link>
-  );
-
+    const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <header className="nav">
-      <Link href="/" className="brand" aria-current={pathname === "/" ? "page" : undefined}>
-        <span className="dot" aria-hidden="true" /> Crop Health &amp; Robotic Scouting
-      </Link>
-      <nav aria-label="Primary">
-        {LINKS.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            aria-current={isCurrent(link.href) ? "page" : undefined}
-          >
-            {link.label}
-          </Link>
-        ))}
-      </nav>
-      <span className="nav-auth">{authDesktop}</span>
-      <Link href="/scan" className="btn small">Scan a leaf</Link>
-      <button
-        type="button"
-        className="nav-toggle"
-        aria-expanded={open}
-        aria-controls="nav-menu"
-        aria-label={open ? "Close menu" : "Open menu"}
-        onClick={() => setOpen((v) => !v)}
-      >
-        {open ? "×" : "☰"}
-      </button>
-      <div id="nav-menu" className={`nav-menu${open ? " open" : ""}`}>
-        <Link href="/" aria-current={pathname === "/" ? "page" : undefined}>Home</Link>
-        {LINKS.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            aria-current={isCurrent(link.href) ? "page" : undefined}
-          >
-            {link.label}
-          </Link>
-        ))}
-        {authMobile}
-        <Link href="/scan">Scan a leaf</Link>
+    <header className="lx-header" dir={urdu ? "rtl" : "ltr"}>
+      <div className="lx-header-inner">
+        <Link href="/" className="lx-brand" dir="ltr" aria-label="LeafSense AI home">
+          <span className="lx-brand-mark"><Sprout size={19} aria-hidden="true" /></span>
+          <span>LeafSense<em>AI</em></span>
+        </Link>
+        <nav className="lx-nav-pill" aria-label="Primary">
+          {LINKS.slice(0, 4).map((l) => (
+            <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined} className={pathname === l.href ? "on" : ""}>
+              {urdu ? l.ur : l.en}
+            </Link>
+          ))}
+          <button type="button" onClick={toggleFarmerMode} aria-pressed={farmerMode} className={farmerMode ? "on" : ""}>
+            {urdu ? "کسان موڈ" : "Farmer Mode"}
+          </button>
+        </nav>
+        <div className="lx-header-actions">
+          <div className="lx-lang" role="group" aria-label="Language">
+            <button type="button" className={!urdu ? "on" : ""} aria-pressed={!urdu} onClick={() => setLang("en")}>EN</button>
+            <button type="button" className={urdu ? "on" : ""} aria-pressed={urdu} onClick={() => setLang("ur")}>اردو</button>
+          </div>
+          {user ? (
+            <button type="button" className="lx-signin" onClick={signOut}>{urdu ? "سائن آؤٹ" : "Sign Out"}</button>
+          ) : (
+            <Link href="/auth" className="lx-signin">{urdu ? "سائن ان" : "Sign In"}{!configured && <span className="lx-demo">DEMO</span>}</Link>
+          )}
+          <Link href="/scan" className="lx-scan-btn"><ScanLine size={17} aria-hidden="true" /> {urdu ? "پتہ اسکین کریں" : "Scan a Leaf"}</Link>
+          <button type="button" className="lx-burger" aria-expanded={open} aria-controls="lx-drawer" aria-label={open ? "Close menu" : "Open menu"} onClick={() => setOpen(!open)}>
+            {open ? <X size={22} /> : <Menu size={22} />}
+          </button>
+        </div>
       </div>
+      {open && (
+        <div className="lx-drawer" id="lx-drawer">
+          <nav aria-label="Mobile">
+            {LINKS.map((l) => (
+              <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined}>
+                <Leaf size={17} aria-hidden="true" /> {urdu ? l.ur : l.en}
+              </Link>
+            ))}
+            <button type="button" onClick={toggleFarmerMode} aria-pressed={farmerMode}>
+              <Sprout size={17} aria-hidden="true" /> {urdu ? "کسان موڈ" : "Farmer Mode"} {farmerMode ? "✓" : ""}
+            </button>
+            <Link href="/scan" className="lx-drawer-cta"><ScanLine size={18} aria-hidden="true" /> {urdu ? "پتہ اسکین کریں" : "Scan a Leaf"}</Link>
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

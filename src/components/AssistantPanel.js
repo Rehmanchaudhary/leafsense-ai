@@ -89,6 +89,11 @@ export default function AssistantPanel({ open, onClose }) {
   const t = STRINGS[lang];
 
   useEffect(() => {
+    const onLang = (e) => { if (e.detail === "en" || e.detail === "ur") setLang(e.detail); };
+    window.addEventListener("leafsense-lang", onLang);
+    return () => window.removeEventListener("leafsense-lang", onLang);
+  }, []);
+  useEffect(() => {
     try {
       const saved = localStorage.getItem("assistantLang");
       if (saved === "ur" || saved === "en") setLang(saved);

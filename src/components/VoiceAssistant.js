@@ -78,6 +78,11 @@ export default function VoiceAssistant({ open, onClose }) {
   const t = STRINGS[lang];
 
   useEffect(() => {
+    const onLang = (e) => { if (e.detail === "en" || e.detail === "ur") setLang(e.detail); };
+    window.addEventListener("leafsense-lang", onLang);
+    return () => window.removeEventListener("leafsense-lang", onLang);
+  }, []);
+  useEffect(() => {
     setSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     try {
       const saved = localStorage.getItem("assistantLang");
