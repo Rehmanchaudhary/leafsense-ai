@@ -575,3 +575,11 @@ main .card .btn.ghost{color:#123b27!important}
 /* Graph axis/labels */
 main svg text{fill:#43564a!important}
 main button:disabled,main .btn:disabled{background:#9db8a6!important;color:#ffffff!important;opacity:1;border-color:transparent!important}
+.lx-admin{max-width:1180px;margin:0 auto;padding:130px 22px 90px;font-family:var(--font-lx),system-ui,sans-serif;color:#17261c}
+.lx-admin-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;margin-bottom:26px}
+.lx-admin-head h1{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;margin:12px 0 4px}
+.lx-admin-head p{color:#718075}
+.lx-admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:16px}
+.lx-admin-grid.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.lx-admin-num{font-size:40px;letter-spacing:-.03em}
+.lx-admin-row{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid #e2e6da}
