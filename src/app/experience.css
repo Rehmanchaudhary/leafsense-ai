@@ -543,3 +543,35 @@ body:has(.lx-chat-sheet) .assistant-fabs,body:has(.lx-chat-sheet) .assistant-fab
 .lx-dash-content .btn.ghost,.lx-dash-content .btn.secondary{color:#123b27}
 .lx-dash-topbar [data-slot="breadcrumb-list"]{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:8px}
 .lx-dash-topbar [data-slot="breadcrumb-item"],.lx-dash-topbar [data-slot="breadcrumb-separator"]{margin:0;padding:0;list-style:none}
+
+/* === Contrast & dashboard shell fixes (round 2) === */
+/* No marketing footer inside dashboard app shell */
+body:has([data-sidebar="sidebar"]) .lx-footer{display:none}
+/* Sidebar: clean scrollbar, collapsed state hides text card */
+[data-sidebar="content"]{scrollbar-width:thin;scrollbar-color:rgba(184,235,80,.35) transparent}
+[data-sidebar="content"]::-webkit-scrollbar{width:5px}
+[data-sidebar="content"]::-webkit-scrollbar-thumb{background:rgba(184,235,80,.35);border-radius:99px}
+[data-sidebar="content"]::-webkit-scrollbar-track{background:transparent}
+[data-collapsible="icon"] .lx-dash-side-foot{display:none}
+[data-sidebar="group-label"]{color:#9db8a6!important}
+/* Inputs: light fields, readable placeholders + labels everywhere in app pages */
+main input,main textarea,main select{background:#fff!important;color:#17261c!important;border:1px solid #cfd8c8!important}
+main input::placeholder,main textarea::placeholder{color:#8a9a8e!important;opacity:1}
+main label{color:#43564a!important}
+/* Buttons: never dark-on-dark */
+main .btn,main button.btn{background:#123b27;color:#fff!important}
+main .btn.ghost,main .btn.secondary,main .btn.outline{background:#fff!important;color:#123b27!important;border:1px solid #cfd8c8}
+main .btn:disabled{opacity:.55}
+/* Demo/Live toggle inactive readable */
+.lx-dash-content [role="tab"]:not([aria-selected="true"]),.lx-dash-content .seg button:not(.on){color:#cfe3d2!important}
+/* Demo badge not full-width yellow bar */
+.lx-dash-content [data-slot="badge"],main [data-slot="badge"]{width:fit-content;max-width:100%}
+/* Cards on app pages (dashboard/reports/scan/ai-lab): readable text */
+main .card,main [class*="panel"]{color:#2c3e33}
+main .card *:not(button):not(a):not([data-slot="badge"]),main [class*="panel"] *:not(button):not(a):not([data-slot="badge"]){color:#2c3e33}
+main .card h1,main .card h2,main .card h3,main .card h4,main .card strong,main .card b{color:#17261c}
+main .card .btn{color:#fff!important}
+main .card .btn.ghost{color:#123b27!important}
+/* Graph axis/labels */
+main svg text{fill:#43564a!important}
+main button:disabled,main .btn:disabled{background:#9db8a6!important;color:#ffffff!important;opacity:1;border-color:transparent!important}
