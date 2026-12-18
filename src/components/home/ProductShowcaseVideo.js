@@ -2,8 +2,8 @@
 /* Configurable product film. Set NEXT_PUBLIC_LEAFSENSE_VIDEO_URL to a real
  * video file/URL when ready; until then an honest poster placeholder shows
  * with no pretend player. */
-const VIDEO_URL = process.env.NEXT_PUBLIC_LEAFSENSE_VIDEO_URL || "";
-const POSTER = process.env.NEXT_PUBLIC_LEAFSENSE_VIDEO_POSTER || "/images/field-aerial.webp";
+const VIDEO_URL = process.env.NEXT_PUBLIC_LEAFSENSE_VIDEO_URL || "/video/leafsense-film.mp4";
+const POSTER = process.env.NEXT_PUBLIC_LEAFSENSE_VIDEO_POSTER || "/video/poster.jpg";
 
 export default function ProductShowcaseVideo({ urdu }) {
   return (
