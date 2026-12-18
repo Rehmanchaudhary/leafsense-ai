@@ -1,5 +1,6 @@
 import "./globals.css";
 import "./experience.css";
+import "./tailwind.css";
 import { Plus_Jakarta_Sans, Noto_Nastaliq_Urdu } from "next/font/google";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";

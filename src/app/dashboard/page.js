@@ -10,6 +10,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { useScanHistory } from "@/lib/useScanHistory";
 import { getDemoScans, DEMO_WEATHER, DEMO_RISK_TREND } from "@/lib/demoData";
 import { DemoBanner, DemoLiveToggle, useDemoMode } from "@/components/DemoMode";
+import DashboardShell from "@/components/dashboard/DashboardShell";
 
 /* Farmer dashboard.
  *
@@ -76,6 +77,7 @@ export default function DashboardPage() {
   const weekTotal = last7.reduce((s, d) => s + d.count, 0);
 
   return (
+    <DashboardShell>
     <main className="page">
       <div className="wrap">
         <span className="eyebrow">Farmer dashboard</span>
@@ -283,5 +285,6 @@ export default function DashboardPage() {
         </Card>
       </div>
     </main>
+    </DashboardShell>
   );
 }
