@@ -14,8 +14,16 @@ export default function Assistants() {
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") setOpenPanel(null); };
+    const onOpenVoice = () => setOpenPanel("voice");
+    const onOpenChat = () => setOpenPanel("chat");
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("leafsense-open-voice", onOpenVoice);
+    window.addEventListener("leafsense-open-chat", onOpenChat);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("leafsense-open-voice", onOpenVoice);
+      window.removeEventListener("leafsense-open-chat", onOpenChat);
+    };
   }, []);
 
   const toggle = (panel) =>

@@ -84,6 +84,9 @@ export default function VoiceAssistant({ open, onClose }) {
       if (saved === "ur" || saved === "en") setLang(saved);
     } catch { /* storage unavailable */ }
     setLastScan(readLastScan());
+    const onLang = (e) => { if (e.detail === "ur" || e.detail === "en") setLang(e.detail); };
+    window.addEventListener("leafsense-lang", onLang);
+    return () => window.removeEventListener("leafsense-lang", onLang);
   }, []);
 
   useEffect(() => { if (open) setLastScan(readLastScan()); }, [open]);
