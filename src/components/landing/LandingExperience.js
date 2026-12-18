@@ -292,94 +292,88 @@ export default function LandingExperience() {
 
   return (
     <main className="ls-landing" dir={urdu ? "rtl" : "ltr"} lang={urdu ? "ur" : "en"}>
-      {/* ---------- Hero ---------- */}
-      <section className="ls-hero">
-        <div className="ls-wrap ls-hero-grid">
-          <div className="ls-hero-copy">
-            <span className="ls-eyebrow"><Sprout size={15} aria-hidden="true" /> {t.eyebrow}</span>
-            <h1>{t.h1a} <em>{t.h1b}</em></h1>
-            <p className="ls-lede">{t.lede}</p>
-
-            <div className="ls-action-bar">
-              <Link href="/scan" className="ls-btn ls-btn-primary ls-btn-lg">
-                <Camera size={19} aria-hidden="true" /> {t.scan}
-              </Link>
-              <a href="#platform" className="ls-btn ls-btn-ghost ls-btn-lg">
-                {urdu ? "پلیٹ فارم دیکھیں" : "Explore the Platform"}
-              </a>
-              <Link href="/ai-lab" className="ls-action-link">{t.lab} <ArrowRight size={16} aria-hidden="true" /></Link>
-              <p className="ls-action-note ls-secondary">{t.actionNote}</p>
+      {/* ---------- Hero: botanical editorial composition ---------- */}
+      <section className="ls-hero ls-hero-ref">
+        <div className="ls-hero-stage">
+          <img className="ls-hero-branch" src="/images/branch-pano.webp" alt="" aria-hidden="true" width="2000" height="857" fetchPriority="high" />
+          <div className="ls-wrap ls-hero-top">
+            <div className="ls-hero-copy">
+              <span className="ls-eyebrow ls-eyebrow-plain"><span className="ls-dot" /> {t.eyebrow}</span>
+              <h1>{t.h1a} <em>{t.h1b}</em></h1>
+              <p className="ls-lede">{t.lede}</p>
+              <div className="ls-action-bar">
+                <Link href="/scan" className="ls-btn ls-btn-primary ls-btn-lg">
+                  <Camera size={19} aria-hidden="true" /> {t.scan}
+                </Link>
+                <a href="#platform" className="ls-btn ls-btn-ghost ls-btn-lg">
+                  {urdu ? "پلیٹ فارم دیکھیں" : "Explore the Platform"}
+                </a>
+              </div>
+              {farmerMode && (
+                <div className="ls-farmer-quick" aria-label={t.farmerQuick}>
+                  <Link href="/scan" className="ls-fq ls-fq-primary"><ScanLine size={24} aria-hidden="true" /> {t.fqScan}</Link>
+                  <button type="button" className="ls-fq" onClick={openVoice}><Mic size={24} aria-hidden="true" /> {t.fqVoice}</button>
+                  <Link href="/dashboard" className="ls-fq"><CloudSun size={24} aria-hidden="true" /> {t.fqWeather}</Link>
+                  <Link href="/reports" className="ls-fq"><BadgeCheck size={24} aria-hidden="true" /> {t.fqReports}</Link>
+                </div>
+              )}
             </div>
-
-            <ul className="ls-pills ls-secondary" aria-label="Trust indicators">
-              <li><Lock size={14} aria-hidden="true" /> {t.pills[0]}</li>
-              <li><ShieldCheck size={14} aria-hidden="true" /> {t.pills[1]}</li>
-              <li><Mic size={14} aria-hidden="true" /> {t.pills[2]}</li>
-            </ul>
-
-            {farmerMode && (
-              <div className="ls-farmer-quick" aria-label={t.farmerQuick}>
-                <Link href="/scan" className="ls-fq ls-fq-primary"><ScanLine size={24} aria-hidden="true" /> {t.fqScan}</Link>
-                <button type="button" className="ls-fq" onClick={openVoice}><Mic size={24} aria-hidden="true" /> {t.fqVoice}</button>
-                <Link href="/dashboard" className="ls-fq"><CloudSun size={24} aria-hidden="true" /> {t.fqWeather}</Link>
-                <Link href="/reports" className="ls-fq"><BadgeCheck size={24} aria-hidden="true" /> {t.fqReports}</Link>
-              </div>
-            )}
-
-            <div className="ls-metric ls-secondary">
-              <strong dir="ltr">{t.metric}</strong>
-              <div>
-                <b>{t.metricLabel}</b>
-                <span>{t.metricNote}</span>
-              </div>
+            <div className="ls-health-ring ls-secondary" aria-label={t.metricLabel}>
+              <svg viewBox="0 0 120 120" aria-hidden="true">
+                <circle cx="60" cy="60" r="52" className="ls-ring-track" />
+                <circle cx="60" cy="60" r="52" className="ls-ring-value ls-ring-big" />
+              </svg>
+              <div><strong dir="ltr">95.35%</strong><span>{urdu ? "آزمائشی درستگی" : "Held-out accuracy"}</span></div>
             </div>
           </div>
 
-          <div className="ls-hero-visual">
-            <figure className="ls-hero-leaf">
-              <img src="/images/leaf-hero.webp" alt="Fresh tomato leaf with water droplets" width="1600" height="1000" fetchPriority="high" />
-              <span className="ls-leaf-scan" aria-hidden="true" />
-              <figcaption className="ls-float-panel ls-float-confidence">
-                <Gauge size={17} aria-hidden="true" />
-                <span><b dir="ltr">0.70</b><small>{urdu ? "اعتماد کی حد" : "confidence gate"}</small></span>
-              </figcaption>
-              <figcaption className="ls-float-panel ls-float-ring">
-                <svg viewBox="0 0 64 64" className="ls-ring" aria-hidden="true">
-                  <circle cx="32" cy="32" r="27" className="ls-ring-track" />
-                  <circle cx="32" cy="32" r="27" className="ls-ring-value" />
-                </svg>
-                <span><b dir="ltr">95.35%</b><small>{t.metricLabel}</small></span>
-              </figcaption>
-            </figure>
-            <div className="ls-scene-frame ls-scene-overlap">
-              {sceneHeight === null ? <ScenePoster /> : <GreenhouseScene height={sceneHeight} />}
-              <div className="ls-scene-caption">
-                <span><Radar size={15} aria-hidden="true" /> {t.sceneCaption}</span>
-                <Link href="/scout">{t.sceneLink} <ArrowRight size={15} aria-hidden="true" /></Link>
-              </div>
-            </div>
-          </div>
-        </div>
+          <figure className="ls-hero-leaf-main" aria-hidden="true">
+            <img src="/images/leaf-hero.webp" alt="" width="1600" height="1000" />
+            <span className="ls-leaf-scan" />
+            <span className="ls-detect-chip"><ScanLine size={13} /> {urdu ? "بیماری کی جانچ…" : "Detecting disease…"}</span>
+          </figure>
 
-        <div className="ls-wrap ls-glimpse ls-secondary">
-          {t.glimpse.map(([title, body, href], i) => {
-            const icons = [ScanLine, Mic, Radar, CloudSun];
-            const Icon = icons[i];
-            const inner = (<><Icon size={20} aria-hidden="true" /><span><b>{title}</b><small>{body}</small></span><ArrowRight size={16} aria-hidden="true" /></>);
-            return href === "voice"
-              ? <button key={title} type="button" className="ls-glimpse-card" onClick={openVoice}>{inner}</button>
-              : <Link key={title} href={href} className="ls-glimpse-card">{inner}</Link>;
-          })}
+          <div className="ls-wrap ls-hero-panels">
+            <article className="ls-glass-panel ls-panel-left">
+              <header><b>{urdu ? "لیف تشخیص" : "Leaf Diagnosis"}</b><span>•••</span></header>
+              <div className="ls-panel-tabs"><span className="on">{urdu ? "اسکین" : "Scan"}</span><span>{urdu ? "اعتماد" : "Confidence"}</span><span>{urdu ? "علاج" : "Treatment"}</span></div>
+              <h3 dir="ltr">38 classes <small>+ on-device</small></h3>
+              <div className="ls-bars" aria-hidden="true">{Array.from({length:42}).map((_,i)=>(<i key={i} style={{height:`${10+((i*37)%26)}px`}} />))}</div>
+              <p className="ls-panel-row"><span>{urdu ? "قبولیت حد" : "Acceptance gate"}</span><b dir="ltr">≥ 0.70</b></p>
+              <div className="ls-panel-grid">
+                <span><Leaf size={15} /><b>{urdu ? "پتہ" : "Leaf"}</b><small>14 {urdu ? "انواع" : "species"}</small></span>
+                <span><ShieldCheck size={15} /><b>{urdu ? "مسترد" : "Reject"}</b><small>{urdu ? "کم اعتماد" : "low confidence"}</small></span>
+                <span><Mic size={15} /><b>{urdu ? "آواز" : "Voice"}</b><small>Urdu / EN</small></span>
+                <span><Lock size={15} /><b>{urdu ? "نجی" : "Private"}</b><small>{urdu ? "آلہ پر" : "on-device"}</small></span>
+              </div>
+            </article>
+
+            <article className="ls-glass-panel ls-panel-center ls-secondary">
+              <header><b>{urdu ? "اعتماد ماڈل" : "Confidence model"}</b><small>{urdu ? "اندازہ نہیں، تصدیق" : "Verified, never guessed"}</small></header>
+              <div className="ls-bars ls-bars-wide" aria-hidden="true">{Array.from({length:56}).map((_,i)=>(<i key={i} style={{height:`${8+((i*29)%20)}px`}} />))}</div>
+              <p className="ls-panel-row"><span className="ls-checking"><span className="ls-dot" /> {urdu ? "جانچ جاری…" : "Checking…"}</span><small>{urdu ? "ہر اسکین اعتماد سے جانچا جاتا ہے" : "Every scan is confidence-checked"}</small></p>
+            </article>
+
+            <article className="ls-glass-panel ls-panel-right">
+              <header><b>{urdu ? "صحت نگرانی" : "Health Tracking"}</b><span>•••</span></header>
+              <p className="ls-panel-row"><span>{urdu ? "پلانٹ ولیج آزمائش" : "PlantVillage held-out"}</span><span className="ls-ai-chip">AI {urdu ? "بصیرت" : "Insights"}</span></p>
+              <h3 dir="ltr">10,948 <small>{urdu ? "آزمائشی تصاویر" : "test images"}</small></h3>
+              <div className="ls-dots" aria-hidden="true">{Array.from({length:24}).map((_,i)=>(<i key={i} className={i<19?"on":""} />))}</div>
+              <img className="ls-panel-branch" src="/images/branch-pano.webp" alt="" aria-hidden="true" width="2000" height="857" loading="lazy" />
+              <p className="ls-panel-row"><span>‹</span><small>{urdu ? "کھیت میں تصدیق باقی" : "Field validation pending"}</small><span>›</span></p>
+            </article>
+          </div>
         </div>
         <div className="ls-marquee ls-secondary" aria-hidden="true">
           <div className="ls-marquee-track">
-            {["Tomato","Potato","Corn","Grape","Apple","Pepper","Peach","Strawberry","Cherry","Soybean","Squash","Blueberry","Raspberry","Orange"].concat(["Tomato","Potato","Corn","Grape","Apple","Pepper","Peach","Strawberry","Cherry","Soybean","Squash","Blueberry","Raspberry","Orange"]).map((c,i)=>(<span key={i}><Leaf size={14} /> {c}</span>))}
+            {["Leaf Scanner","Confidence Gate","AI Lab","Weather Risk","Severity Signal","Robotic Scout","Urdu Voice","Expert Review"].concat(["Leaf Scanner","Confidence Gate","AI Lab","Weather Risk","Severity Signal","Robotic Scout","Urdu Voice","Expert Review"]).map((c,i)=>(<span key={i}><Leaf size={14} /> {c}</span>))}
           </div>
         </div>
       </section>
 
       {/* ---------- Bento modules ---------- */}
-      <section className="ls-section" id="platform">
+      <section className="ls-section ls-ghost-section" id="platform">
+        <span className="ls-ghost" aria-hidden="true">AI Tech</span>
         <div className="ls-wrap">
           <div className="ls-sec-head">
             <span className="ls-eyebrow">{t.bentoEyebrow}</span>
@@ -427,6 +421,16 @@ export default function LandingExperience() {
                 <button type="button" className="ls-btn ls-btn-primary" onClick={openVoice}><Mic size={17} aria-hidden="true" /> {urdu ? "وائس اسسٹنٹ کھولیں" : "Open voice assistant"}</button>
               </div>
             </article>
+          </div>
+
+          <div className="ls-scene-stage ls-reveal">
+            <div className="ls-scene-frame">
+              {sceneHeight === null ? <ScenePoster /> : <GreenhouseScene height={sceneHeight} />}
+              <div className="ls-scene-caption">
+                <span><Radar size={15} aria-hidden="true" /> {t.sceneCaption}</span>
+                <Link href="/scout">{t.sceneLink} <ArrowRight size={15} aria-hidden="true" /></Link>
+              </div>
+            </div>
           </div>
           <div className="ls-bento">
             {MODULES.map((m) => {
@@ -615,8 +619,7 @@ export default function LandingExperience() {
             ) : (
               <div className="ls-video-placeholder" role="img" aria-label={t.videoSoon}>
                 <img className="ls-video-poster" src="/images/field-aerial.webp" alt="" width="1600" height="900" loading="lazy" />
-                <span className="ls-video-play" aria-hidden="true"><Play size={30} /></span>
-                <strong>{t.videoSoon}</strong>
+                                <strong>{t.videoSoon}</strong>
                 <p>{t.videoNote}</p>
               </div>
             )}
