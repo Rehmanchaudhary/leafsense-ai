@@ -1,0 +1,69 @@
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+
+@custom-variant dark (&:is(.dark *));
+@theme {
+  --color-lx-ink: #1c2b21;
+  --color-lx-forest: #1b7a3d;
+  --color-lx-lime: #a8d94e;
+  --color-lx-paper: #fafaf6;
+  --color-lx-line: #e2e6da;
+  --color-lx-muted: #728276;
+}
+
+
+:root{
+  --background:#f7f9f4; --foreground:#17261c; --card:#ffffff; --card-foreground:#17261c;
+  --popover:#ffffff; --popover-foreground:#17261c; --primary:#123b27; --primary-foreground:#ffffff;
+  --secondary:#e5efe3; --secondary-foreground:#123b27; --muted:#eef2e9; --muted-foreground:#718075;
+  --accent:#e5efe3; --accent-foreground:#123b27; --destructive:#dc2626; --border:#e2e6da;
+  --input:#d8ded0; --ring:#168447; --radius:0.9rem;
+  --sidebar:#0d2117; --sidebar-foreground:#e5efe3; --sidebar-primary:#b8eb50;
+  --sidebar-primary-foreground:#0d2117; --sidebar-accent:rgba(255,255,255,.08);
+  --sidebar-accent-foreground:#ffffff; --sidebar-border:rgba(255,255,255,.12); --sidebar-ring:#75c442;
+}
+@theme inline{
+  --color-background:var(--background); --color-foreground:var(--foreground);
+  --color-card:var(--card); --color-card-foreground:var(--card-foreground);
+  --color-popover:var(--popover); --color-popover-foreground:var(--popover-foreground);
+  --color-primary:var(--primary); --color-primary-foreground:var(--primary-foreground);
+  --color-secondary:var(--secondary); --color-secondary-foreground:var(--secondary-foreground);
+  --color-muted:var(--muted); --color-muted-foreground:var(--muted-foreground);
+  --color-accent:var(--accent); --color-accent-foreground:var(--accent-foreground);
+  --color-destructive:var(--destructive); --color-border:var(--border);
+  --color-input:var(--input); --color-ring:var(--ring);
+  --radius-lg:var(--radius); --radius-md:calc(var(--radius) - 2px); --radius-sm:calc(var(--radius) - 4px);
+}
+
+:root {
+  --sidebar-old: hsl(0 0% 98%);
+  --sidebar-foreground: hsl(240 5.3% 26.1%);
+  --sidebar-primary: hsl(240 5.9% 10%);
+  --sidebar-primary-foreground: hsl(0 0% 98%);
+  --sidebar-accent: hsl(240 4.8% 95.9%);
+  --sidebar-accent-foreground: hsl(240 5.9% 10%);
+  --sidebar-border: hsl(220 13% 91%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+.dark {
+  --sidebar: hsl(240 5.9% 10%);
+  --sidebar-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-primary: hsl(224.3 76.3% 48%);
+  --sidebar-primary-foreground: hsl(0 0% 100%);
+  --sidebar-accent: hsl(240 3.7% 15.9%);
+  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
+  --sidebar-border: hsl(240 3.7% 15.9%);
+  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+}
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}

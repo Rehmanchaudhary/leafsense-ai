@@ -1,4 +1,8 @@
 "use client";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Mic } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getKbEntry } from "@/lib/kb";
@@ -77,6 +81,11 @@ export default function VoiceAssistant({ open, onClose }) {
   const recRef = useRef(null);
   const t = STRINGS[lang];
 
+  useEffect(() => {
+    const onLang = (e) => { if (e.detail === "en" || e.detail === "ur") setLang(e.detail); };
+    window.addEventListener("leafsense-lang", onLang);
+    return () => window.removeEventListener("leafsense-lang", onLang);
+  }, []);
   useEffect(() => {
     setSupported(Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     try {
@@ -165,38 +174,25 @@ export default function VoiceAssistant({ open, onClose }) {
     try { rec.start(); } catch { setListening(false); }
   };
 
-  if (!open) return null;
 
   return (
-    <div
-      className="voice-panel"
-      role="dialog"
-      aria-label={t.title}
-      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
-      style={{
-        display: "flex", flexDirection: "column",
-        width: "min(400px, 92vw)",
-        maxHeight: "min(660px, calc(100dvh - 120px))",
-        overflowY: "auto",
-      }}
-    >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
-        <h3 style={{ margin: 0 }}>{t.title}</h3>
-        <button
-          className="btn small ghost"
-          onClick={onClose}
-          aria-label="Close voice assistant"
-          style={{ padding: "4px 12px" }}
-        >✕</button>
-      </div>
-      <p className="sub" style={{ marginTop: 6 }}>{t.sub}</p>
+    <Sheet open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
+      <SheetContent side="right" className="lx-chat-sheet" aria-describedby={undefined}>
+        <ScrollArea className="lx-voice-scroll"><div className="grid gap-1 pr-3">
+      <SheetHeader className="lx-chat-head">
+        <div className="flex items-center gap-3">
+          <Avatar className="size-11"><AvatarFallback className="bg-[#123b27] text-white"><Mic size={19} /></AvatarFallback></Avatar>
+          <SheetTitle className="text-xl font-bold text-[#17261c]">{t.title}</SheetTitle>
+        </div>
+        <SheetDescription className="text-left text-[#718075] leading-relaxed">{t.sub}</SheetDescription>
+      </SheetHeader>
 
       <div className="lang-toggle" role="group" aria-label="Language">
         <button className={lang === "en" ? "on" : ""} onClick={() => chooseLang("en")} aria-pressed={lang === "en"}>English</button>
         <button className={lang === "ur" ? "on" : ""} onClick={() => chooseLang("ur")} aria-pressed={lang === "ur"}>Roman Urdu</button>
       </div>
 
-      <p style={{ fontSize: 12.5, color: "var(--muted, #a7bfa4)", marginBottom: 10 }}>
+      <p style={{ fontSize: 12.5, color: "#718075", marginBottom: 10 }}>
         {lastScan ? t.lastScan(lastScan.label) : t.noScan}
       </p>
 
@@ -213,7 +209,7 @@ export default function VoiceAssistant({ open, onClose }) {
         </button>
       ) : (
         <div>
-          <p style={{ fontSize: 12.5, color: "var(--muted, #a7bfa4)", marginBottom: 8 }}>{t.fallbackLabel}</p>
+          <p style={{ fontSize: 12.5, color: "#718075", marginBottom: 8 }}>{t.fallbackLabel}</p>
           <div className="voice-row">
             <input
               value={typed}
@@ -242,8 +238,8 @@ export default function VoiceAssistant({ open, onClose }) {
             disabled={busy}
             style={{
               padding: "6px 11px", borderRadius: 999, cursor: "pointer",
-              border: "1px solid rgba(163,230,53,.4)", background: "rgba(163,230,53,.08)",
-              color: "var(--text,#e7f5e4)", fontSize: 12.5, fontWeight: 600,
+              border: "1px solid #d8ded0", background: "#ffffff",
+              color: "#123b27", fontSize: 12.5, fontWeight: 600,
             }}
           >
             {chip}
@@ -274,6 +270,8 @@ export default function VoiceAssistant({ open, onClose }) {
           {t.stopSpeaking}
         </button>
       )}
-    </div>
+        </div></ScrollArea>
+      </SheetContent>
+    </Sheet>
   );
 }

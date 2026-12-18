@@ -1,30 +1,18 @@
 import * as React from "react";
+import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
-
-/* shadcn/ui-style Badge. Variants: the shadcn set (default, secondary,
- * outline, destructive) plus success/warning, which map to this app's
- * lime/amber status colours so existing status pills keep their meaning.
- * Styling: .ui-badge* in globals.css. */
-const badgeVariants = {
-  variant: {
-    default: "ui-badge--default",
-    secondary: "ui-badge--secondary",
-    outline: "ui-badge--outline",
-    destructive: "ui-badge--destructive",
-    success: "ui-badge--success",
-    warning: "ui-badge--warning",
-  },
-};
-
-const Badge = React.forwardRef(function Badge({ className, variant = "default", ...props }, ref) {
-  return (
-    <span
-      ref={ref}
-      className={cn("ui-badge", badgeVariants.variant[variant] ?? badgeVariants.variant.default, className)}
-      data-slot="badge"
-      {...props}
-    />
-  );
-});
-
+const badgeVariants = cva(
+  "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold",
+  { variants: { variant: {
+      default: "bg-[#e6f4dc] text-[#2c5233]",
+      secondary: "bg-[#eef0e9] text-[#3d4f43]",
+      outline: "border border-[#d8ded0] text-[#3d4f43]",
+      success: "bg-[#dcf2e3] text-[#166534]",
+      warning: "bg-[#fef3c7] text-[#92400e]",
+      destructive: "bg-[#fee2e2] text-[#991b1b]",
+  } }, defaultVariants: { variant: "default" } }
+);
+function Badge({ className, variant, ...props }) {
+  return <span className={cn(badgeVariants({ variant }), className)} {...props} />;
+}
 export { Badge, badgeVariants };

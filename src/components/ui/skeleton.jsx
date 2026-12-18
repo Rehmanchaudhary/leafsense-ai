@@ -1,20 +1,16 @@
-import * as React from "react";
-import { cn } from "@/lib/utils";
+import { cn } from "cn"
 
-/* shadcn/ui-style Skeleton loading placeholder. Size it with className
- * or style (width/height). Decorative: pair with an aria-busy region or
- * visually-hidden "Loading…" text for screen readers.
- * Styling: .ui-skeleton in globals.css (pulse respects reduced motion). */
-const Skeleton = React.forwardRef(function Skeleton({ className, ...props }, ref) {
+function Skeleton({
+  className,
+  ...props
+}) {
   return (
     <div
-      ref={ref}
-      aria-hidden="true"
-      className={cn("ui-skeleton", className)}
       data-slot="skeleton"
+      className={cn("animate-pulse rounded-md bg-accent", className)}
       {...props}
     />
-  );
-});
+  )
+}
 
-export { Skeleton };
+export { Skeleton }
