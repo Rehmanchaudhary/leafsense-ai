@@ -36,7 +36,7 @@ export default function Nav() {
           <span>LeafSense<em>AI</em></span>
         </Link>
         <nav className="lx-nav-pill" aria-label="Primary">
-          {LINKS.slice(0, 4).map((l) => (
+          {LINKS.slice(0, 5).map((l) => (
             <Link key={l.href} href={l.href} aria-current={pathname === l.href ? "page" : undefined} className={pathname === l.href ? "on" : ""}>
               {urdu ? l.ur : l.en}
             </Link>

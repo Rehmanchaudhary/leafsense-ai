@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sidebar";
 
 const NAV = [
+  { href: "/", en: "Home", ur: "ہوم", icon: Sprout },
   { href: "/dashboard", en: "Overview", ur: "جائزہ", icon: LayoutDashboard },
   { href: "/scan", en: "Leaf Scanner", ur: "لیف اسکینر", icon: ScanLine },
   { href: "/reports", en: "Scan History", ur: "اسکین تاریخ", icon: FileText },
@@ -39,12 +40,6 @@ export default function DashboardShell({ children }) {
   return (
     <SidebarProvider>
       <Sidebar collapsible="icon" dir={urdu ? "rtl" : "ltr"}>
-        <SidebarHeader>
-          <Link href="/" className="lx-brand" dir="ltr" style={{ color: "#fff", padding: "6px 8px" }}>
-            <span className="lx-brand-mark"><Sprout size={19} /></span>
-            <span>LeafSense<em>AI</em></span>
-          </Link>
-        </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>
             <SidebarGroupLabel>{urdu ? "پلیٹ فارم" : "Platform"}</SidebarGroupLabel>
