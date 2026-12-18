@@ -416,3 +416,5 @@ html[data-farmer-mode="true"] .lx-btn-dark,html[data-farmer-mode="true"] .lx-btn
   .lx-dash-topbar{padding:14px 18px}
   .lx-dash-content{padding:26px 18px 72px}
 }
+.lx-dash-sidebar{overflow-y:auto;scrollbar-width:thin}
+.lx-dash-nav a,.lx-dash-nav button{padding:10px 14px;min-height:44px}
