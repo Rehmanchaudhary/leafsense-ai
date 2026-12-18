@@ -270,19 +270,6 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <Card style={{ marginTop: 18 }}>
-          <CardContent>
-            <Badge variant="outline">Roadmap</Badge>
-            <h3 style={{ marginTop: 12 }}>Built vs next</h3>
-            <ul style={{ paddingLeft: 18, display: "grid", gap: 6 }}>
-              <li>Sign-in/sign-up, per-farmer fields and PostgreSQL cloud scan history: live via Supabase, with Row Level Security on every table.</li>
-              <li>Cloud photo storage for scan images (diagnosis records sync today; photos stay on device).</li>
-              <li>Regional outbreak map built from anonymised detections.</li>
-              <li>Expert verification queue for low-confidence cases.</li>
-              <li>Hands-free WhatsApp alerts via the WhatsApp Business API (today: share link above).</li>
-            </ul>
-          </CardContent>
-        </Card>
       </div>
     </main>
     </DashboardShell>
