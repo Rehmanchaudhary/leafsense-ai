@@ -407,13 +407,14 @@ export default function ScanPage() {
               {phase === "blocked" && stats && (
                 <>
                   <Badge variant="warning">Photo rejected · retake needed</Badge>
-                  <h3 style={{ marginTop: 14 }}>Not enough leaf in the frame</h3>
+                  <h3 style={{ marginTop: 14 }}>This does not look like a leaf photo</h3>
                   <p>
-                    Only {stats.greenCoverage}% of this photo looks like green
-                    leaf (minimum {MIN_GREEN_COVERAGE}%), so no diagnosis was
-                    attempted — a result would mostly describe the background.
-                    Move closer so one leaf fills the frame, use a plain
-                    background if possible, and upload again.
+                    No leaf was identified in this picture: only {stats.greenCoverage}%
+                    of it looks like green leaf (minimum {MIN_GREEN_COVERAGE}%).
+                    If this is a door, wall, person or another object, LeafSense
+                    cannot diagnose it — it only analyses plant leaves. Please
+                    upload a clear photo of one leaf filling the frame, ideally
+                    on a plain background.
                   </p>
                 </>
               )}

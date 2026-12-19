@@ -1,4 +1,5 @@
 "use client";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -149,6 +150,16 @@ function buildReportHtml({ scan, weather, risk }) {
 </div></body></html>`;
 }
 
+
+async function authHeaders() {
+  try {
+    const sb = getSupabaseBrowserClient();
+    const { data } = await sb.auth.getSession();
+    const token = data?.session?.access_token;
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch { return {}; }
+}
+
 export default function AutomationCentre({ queue = [] }) {
   const [locationId, setLocationId] = useState("lahore");
   const [customLat, setCustomLat] = useState("");
@@ -297,7 +308,7 @@ export default function AutomationCentre({ queue = [] }) {
     try {
       const res = await fetch("/api/automation/webhook", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           url: webhookUrl.trim(),
           event,
@@ -354,7 +365,7 @@ export default function AutomationCentre({ queue = [] }) {
     try {
       const res = await fetch("/api/automation/email", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(await authHeaders()) },
         body: JSON.stringify({
           to: emailTo.trim(),
           subject: `Crop Health Report — ${weather?.location?.name || "field"}${risk.score != null ? `, risk ${risk.score}/100 (${risk.band})` : ""}`,

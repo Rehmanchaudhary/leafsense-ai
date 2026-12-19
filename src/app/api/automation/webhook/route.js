@@ -49,6 +49,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/requireAuth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -165,6 +166,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const user = await requireUser(request);
+  if (!user) return NextResponse.json({ ok: false, error: "unauthorized", message: "Sign in required." }, { status: 401 });
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > MAX_BODY_BYTES) {
     return fail(413, "body_too_large", "Request body exceeds the 32 KB limit.");
