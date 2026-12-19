@@ -1,4 +1,5 @@
 "use client";
+import TabVideo from "@/components/TabVideo";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -27,6 +28,7 @@ const CAMERA_KEYS = [
 export default function ScoutPage() {
   return (
     <main className="page">
+      <TabVideo src="/video/scout-overview.mp4" poster="/video/scout-overview-poster.jpg" title="Watch: Robotic Scout simulation overview (15 seconds)" />
       <div className="wrap">
         <span className="eyebrow">Drone + rover scouting · 3D simulation</span>
         <h1>Two scouts, one<br /><span className="grad-text">infection map.</span></h1>

@@ -1,4 +1,5 @@
 "use client";
+import TabVideo from "@/components/TabVideo";
 import { useRef, useState } from "react";
 import { runInference } from "@/lib/inference";
 import { useAuth } from "@/components/AuthProvider";
@@ -339,6 +340,7 @@ export default function ScanPage() {
 
   return (
     <main className="page">
+      <TabVideo src="/video/scan-howto.mp4" poster="/video/scan-howto-poster.jpg" title="Watch: how to scan a leaf (20 seconds)" />
       <div className="wrap">
         <span className="eyebrow"><Microscope size={14} aria-hidden="true" /> Leaf scan</span>
         <h1>Photograph one leaf.<br />Get a field-ready answer.</h1>
