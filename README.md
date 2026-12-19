@@ -1,6 +1,6 @@
 # Intelligent Crop Health & Robotic Scouting Platform
 
-**Live demo:** https://getleafsense.vercel.app/ · **Handover/rebuild guide:** [LEAFSENSE_HANDOVER.md](LEAFSENSE_HANDOVER.md)
+**Live demo:** https://crop-health-preview-rehmanchaudhary.vercel.app/
 
 A full-stack AI product that helps farmers detect crop disease from a leaf
 photo, receive verified treatment guidance, and see infection mapped by a
@@ -99,14 +99,13 @@ does not transfer directly to field conditions. Scout telemetry is
 simulated. Email/WhatsApp automation needs external provider setup for
 hands-free sending. See the AI Lab page for the full model card.
 
-
 ## Premium rebuild (Dec 2026)
 
-Botanical editorial redesign with official shadcn/ui registry components
-(Sidebar, Sheet, Table, Form, InputOTP, …), Supabase auth + admin panel
-(`/admin`), live-only signed-in accounts (demo only as signed-out preview),
+Live: https://getleafsense.vercel.app · Handover/rebuild guide: [LEAFSENSE_HANDOVER.md](LEAFSENSE_HANDOVER.md)
+
+Botanical editorial redesign with official shadcn/ui registry components,
+Supabase auth + admin panel (`/admin`), live-only signed-in accounts,
 Crop Health Timeline, security headers/CSP, authenticated automation
-endpoints, clear non-leaf photo rejection, a 60-second launch film on the
-homepage and short explainer videos on the Scan / AI Lab / Scout tabs.
-Full details, deploy steps and code map: [LEAFSENSE_HANDOVER.md](LEAFSENSE_HANDOVER.md).
+endpoints, clear non-leaf photo rejection, a 60-second launch film and
+short explainer videos on the Scan / AI Lab / Scout tabs.
 Developed by Rehman Chaudhary.
