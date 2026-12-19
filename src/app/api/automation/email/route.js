@@ -26,6 +26,7 @@
  */
 
 import { NextResponse } from "next/server";
+import { requireUser } from "@/lib/requireAuth";
 import { rateLimit, tooManyRequests } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
@@ -59,6 +60,8 @@ export async function GET() {
 }
 
 export async function POST(request) {
+  const user = await requireUser(request);
+  if (!user) return NextResponse.json({ ok: false, error: "unauthorized", message: "Sign in required." }, { status: 401 });
   /* Strict per-IP rate limit (5/min): this endpoint can send mail when
    * configured, so it is throttled harder than chat/diagnose. Sign-in
    * is not required so the demo flow keeps working; validation, size
