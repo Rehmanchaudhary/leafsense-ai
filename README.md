@@ -1,6 +1,6 @@
-# LeafSense AI — Intelligent Crop Health & Robotic Scouting Platform
+# Intelligent Crop Health & Robotic Scouting Platform
 
-**Live:** https://getleafsense.vercel.app · **Handover/rebuild guide:** [LEAFSENSE_HANDOVER.md](LEAFSENSE_HANDOVER.md)
+**Live demo:** https://getleafsense.vercel.app/ · **Handover/rebuild guide:** [LEAFSENSE_HANDOVER.md](LEAFSENSE_HANDOVER.md)
 
 A full-stack AI product that helps farmers detect crop disease from a leaf
 photo, receive verified treatment guidance, and see infection mapped by a
