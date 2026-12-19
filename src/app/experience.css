@@ -588,3 +588,9 @@ button.btn,.btn{background:#123b27;color:#fff!important}
 .btn.ghost,.btn.secondary,.btn.outline{background:#fff!important;color:#123b27!important;border:1px solid #cfd8c8}
 button:disabled,.btn:disabled{background:#9db8a6!important;color:#fff!important;opacity:1}
 [data-sidebar="sidebar"]{padding-top:92px}
+/* Pipeline chips readable */
+.chip{background:#e5efe3!important;color:#123b27!important;border:1px solid #b9d2ae;padding:8px 12px;border-radius:999px;font-weight:650}
+/* Farmer Mode: visibly larger, easier */
+html[data-farmer-mode="true"] body{font-size:19px}
+html[data-farmer-mode="true"] button,html[data-farmer-mode="true"] a{min-height:52px}
+html[data-farmer-mode="true"] .lx-nav-pill button.on{background:#168447;color:#fff}

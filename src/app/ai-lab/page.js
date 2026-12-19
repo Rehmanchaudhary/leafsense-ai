@@ -1,4 +1,5 @@
 "use client";
+import TabVideo from "@/components/TabVideo";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Download, FlaskConical, ScanSearch, ShieldCheck, TriangleAlert } from "lucide-react";
@@ -249,6 +250,7 @@ export default function AiLabPage() {
 
   return (
     <main className="page">
+      <TabVideo src="/video/ailab-overview.mp4" poster="/video/ailab-overview-poster.jpg" title="Watch: AI Lab overview (15 seconds)" />
       <div className="wrap">
         <span className="eyebrow"><FlaskConical size={14} aria-hidden="true" /> AI Lab · Model performance</span>
         <h1>Proof the AI works —<br /><span className="grad-text">measured, not claimed.</span></h1>
