@@ -178,6 +178,27 @@ export default function DashboardPage() {
           </Card>
         )}
 
+
+        <Card style={{ marginTop: 18 }}>
+          <CardContent>
+            <Badge variant="outline">Crop Health Timeline</Badge>
+            <h3 style={{ marginTop: 12 }}>Your scans over time</h3>
+            {queue.length === 0 ? (
+              <p>Scan the same plant every few days — each saved diagnosis appears here in date order, so changes in condition are visible. Timeline entries are scan records, not proof of disease progression.</p>
+            ) : (
+              <ol style={{ display: "grid", gap: 10, marginTop: 12, paddingLeft: 18 }}>
+                {[...queue].sort((a, b) => new Date(a.at) - new Date(b.at)).map((scan) => (
+                  <li key={scan.clientId || scan.id}>
+                    <b>{new Date(scan.at).toLocaleDateString()}</b>{" — "}
+                    {scan.diagnosis ? `${scan.diagnosis.label || scan.diagnosis.name || "Diagnosis"} (${Math.round((scan.diagnosis.confidence || 0) * 100)}% model confidence)` : "No reliable diagnosis — retake or expert review"}
+                  </li>
+                ))}
+              </ol>
+            )}
+            <p style={{ fontSize: 13, marginTop: 10 }}>Comparing entries shows what the model reported each time; it does not by itself prove a disease is worsening — confirm with an expert before treatment decisions.</p>
+          </CardContent>
+        </Card>
+
         <AutomationCentre queue={realQueue} />
 
         <div className="grid2" style={{ marginTop: 18 }}>

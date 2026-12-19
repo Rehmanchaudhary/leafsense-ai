@@ -38,7 +38,7 @@ const FAQS = [
    "Predictions below 0.70 confidence are rejected with retake guidance instead of being shown as a diagnosis. You can explore the measured coverage trade-off in the AI Lab.",
    "0.70 سے کم اعتماد کی پیش گوئی تشخیص کے طور پر دکھانے کے بجائے مسترد کر دی جاتی ہے۔"],
   ["Does LeafSense work offline?", "کیا لیف سینس آف لائن کام کرتا ہے؟",
-   "Diagnosis runs on-device in your browser once the model is cached. Weather, account sync and expert review need connectivity.",
+   "Diagnosis runs on-device in your browser by default once the model is cached; optional server-side verification is available. Weather, account sync and expert review need connectivity.",
    "ماڈل محفوظ ہونے کے بعد تشخیص آلہ پر چلتی ہے۔ موسم اور ہم آہنگی کے لیے انٹرنیٹ درکار ہے۔"],
   ["Which crops and diseases are supported?", "کون سی فصلیں شامل ہیں؟",
    "38 crop–disease classes across 14 species. Wheat, rice, cotton and sugarcane are not supported yet — stated plainly, not hidden.",
@@ -260,7 +260,7 @@ export default function HomeExperience() {
               <span className="lx-chip">{urdu ? "ہمارا اثر" : "Our Impact"}</span>
               <div><strong dir="ltr">95.35%</strong><span>{urdu ? "آزمائشی درستگی" : "Prediction accuracy"}</span></div>
               <div><strong dir="ltr">0.70</strong><span>{urdu ? "اعتماد قبولیت حد" : "Confidence gate"}</span></div>
-              <div><strong dir="ltr">100%</strong><span>{urdu ? "آلہ پر تشخیص" : "On-device diagnosis"}</span></div>
+              <div><strong dir="ltr">100%</strong><span>{urdu ? "بطور ڈیفالٹ آلہ پر تشخیص" : "On-device by default"}</span></div>
             </article>
             <article className="lx-decision-main">
               <img src="/images/field-aerial.webp" alt={urdu ? "طلوع آفتاب پر فصل قطاروں کا فضائی منظر" : "Aerial view of crop rows at sunrise"} width="1600" height="900" loading="lazy" />
