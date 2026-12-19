@@ -398,6 +398,7 @@ export default function AutomationCentre({ queue = [] }) {
                     : "Demo Fallback — weather unavailable"}
               </Badge>
               <h3 style={{ marginTop: 12 }}>Field weather &amp; outbreak risk</h3>
+              {(!queue || queue.length === 0) && <p role="note" style={{ marginTop: 8, fontWeight: 700 }}>⚠ WEATHER-ONLY estimate: you have no saved scans yet, so this score reflects weather conditions only — it is not based on any detected disease in your field.</p>}
             </div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {LOCATIONS.map((l) => (
