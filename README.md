@@ -1,6 +1,6 @@
 # Intelligent Crop Health & Robotic Scouting Platform
 
-🌐 **Live demo: https://crop-health-preview-rehmanchaudhary.vercel.app/**
+🌐 **Live demo: https://getleafsense.vercel.app/**
 
 A full-stack web platform that helps farmers detect crop disease from a leaf
 photo, understand severity, receive verified treatment guidance,
@@ -295,4 +295,8 @@ Supabase auth + admin panel (`/admin`), live-only signed-in accounts,
 Crop Health Timeline, security headers/CSP, authenticated automation
 endpoints, clear non-leaf photo rejection, a 60-second launch film and
 short explainer videos on the Scan / AI Lab / Scout tabs.
+Updated metrics note: the 95.37% / 2,247-image figures above are the earlier
+capped-subset evaluation; the shipped model was later re-measured on the full
+10,948-image held-out split at 95.35% (10,439 correct, macro F1 0.9441).
+Both are reported in AI Lab with the distinction explained.
 Developed by Rehman Chaudhary.

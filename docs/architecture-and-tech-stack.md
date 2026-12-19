@@ -3,7 +3,7 @@
 
 **Student:** Abdul Rehman (70177702), BS Robotics and AI, 5th Semester, Section A
 **Subject:** Introduction to Artificial Intelligence
-**Live preview:** https://crop-health-preview-rehmanchaudhary.vercel.app/
+**Live preview:** https://getleafsense.vercel.app/
 
 ---
 
@@ -145,7 +145,7 @@ Checked against the requirements given in class (whiteboard: authentication → 
 | Database: PostgreSQL | ✅ Live | Supabase PostgreSQL with schema applied (profiles, fields, scans, scan_treatments, alerts; FKs to `auth.users`, RLS per-user policies). Signed-in scans sync idempotently from the offline queue; dashboard/reports merge account + device history. |
 | High-level architecture diagram + tech stack | ✅ Done | This document (Section 2 diagram, Section 3 table with reasons) |
 | Commit by 19-12-2026 | ⏳ Pending | Code and model are in the private GitHub repository `leafsense-ai`; the latest phase (chatbot, voice assistant, automation, UI) is deployed live and its batch commit to the repository is still to be pushed before the deadline |
-| Live deployment | ✅ Done | https://crop-health-preview-rehmanchaudhary.vercel.app/ |
+| Live deployment | ✅ Done | https://getleafsense.vercel.app/ |
 
 **Gap list (honest):** authentication and PostgreSQL are live-connected and verified (2026-12-15). Remaining gaps are the later-phase items listed elsewhere (outbreak map, expert verification, Grad-CAM, verified dosage).
 
